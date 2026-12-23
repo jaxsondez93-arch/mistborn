@@ -1,0 +1,156 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://levels/fixed_anchor.gd" id="1_room"]
+[ext_resource type="Script" path="res://debug/height_graph.gd" id="2_graph"]
+
+[sub_resource type="StandardMaterial3D" id="FloorMaterial"]
+albedo_color=Color(0.29, 0.34, 0.38, 1)
+
+[sub_resource type="BoxMesh" id="FloorMesh"]
+material=SubResource("FloorMaterial")
+size=Vector3(5, 0.3, 5)
+
+[sub_resource type="BoxShape3D" id="FloorShape"]
+size=Vector3(5, 0.3, 5)
+
+[sub_resource type="StandardMaterial3D" id="PlayerMaterial"]
+albedo_color=Color(0.29, 0.76, 0.85, 1)
+
+[sub_resource type="SphereMesh" id="PlayerMesh"]
+material=SubResource("PlayerMaterial")
+radius=0.25
+height=0.5
+
+[sub_resource type="SphereShape3D" id="PlayerShape"]
+radius=0.25
+
+[sub_resource type="StandardMaterial3D" id="CoinMaterial"]
+albedo_color=Color(0.89, 0.62, 0.26, 1)
+metallic=0.35
+
+[sub_resource type="CylinderMesh" id="CoinMesh"]
+material=SubResource("CoinMaterial")
+top_radius=0.16
+bottom_radius=0.16
+height=0.05
+
+[sub_resource type="CylinderShape3D" id="CoinShape"]
+height=0.05
+radius=0.16
+
+[sub_resource type="Environment" id="RoomEnvironment"]
+background_mode=1
+background_color=Color(0.055, 0.075, 0.10, 1)
+ambient_light_source=2
+ambient_light_color=Color(0.68, 0.75, 0.85, 1)
+ambient_light_energy=0.7
+
+[node name="FixedAnchor" type="Node3D"]
+script=ExtResource("1_room")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment=SubResource("RoomEnvironment")
+
+[node name="Light" type="DirectionalLight3D" parent="."]
+rotation_degrees=Vector3(-50, -28, 0)
+light_energy=1.35
+shadow_enabled=true
+
+[node name="Camera" type="Camera3D" parent="."]
+position=Vector3(4, 3.1, 7.2)
+projection=1
+size=5.7
+current=true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+position=Vector3(0, -0.15, 0)
+
+[node name="FloorShape" type="CollisionShape3D" parent="Floor"]
+shape=SubResource("FloorShape")
+
+[node name="FloorMesh" type="MeshInstance3D" parent="Floor"]
+mesh=SubResource("FloorMesh")
+
+[node name="Coin" type="StaticBody3D" parent="."]
+
+[node name="CoinShape" type="CollisionShape3D" parent="Coin"]
+shape=SubResource("CoinShape")
+
+[node name="CoinMesh" type="MeshInstance3D" parent="Coin"]
+mesh=SubResource("CoinMesh")
+
+[node name="Player" type="RigidBody3D" parent="."]
+position=Vector3(0, 1, 0)
+mass=70.0
+lock_rotation=true
+axis_lock_linear_x=true
+axis_lock_linear_z=true
+can_sleep=false
+contact_monitor=true
+max_contacts_reported=2
+linear_damp_mode=1
+linear_damp=0.0
+angular_damp_mode=1
+angular_damp=0.0
+
+[node name="PlayerShape" type="CollisionShape3D" parent="Player"]
+shape=SubResource("PlayerShape")
+
+[node name="PlayerMesh" type="MeshInstance3D" parent="Player"]
+mesh=SubResource("PlayerMesh")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Panel" type="PanelContainer" parent="Hud"]
+anchor_left=1.0
+anchor_right=1.0
+offset_left=-425.0
+offset_top=24.0
+offset_right=-24.0
+
+[node name="Margin" type="MarginContainer" parent="Hud/Panel"]
+theme_override_constants/margin_left=18
+theme_override_constants/margin_top=14
+theme_override_constants/margin_right=18
+theme_override_constants/margin_bottom=14
+
+[node name="Rows" type="VBoxContainer" parent="Hud/Panel/Margin"]
+theme_override_constants/separation=11
+
+[node name="Title" type="Label" parent="Hud/Panel/Margin/Rows"]
+theme_override_font_sizes/font_size=24
+text="Fixed-anchor calibration"
+
+[node name="Mode" type="Label" parent="Hud/Panel/Margin/Rows"]
+unique_name_in_owner=true
+text="Jolt · uncapped Push"
+
+[node name="Readout" type="Label" parent="Hud/Panel/Margin/Rows"]
+unique_name_in_owner=true
+text="Height —   Peak —"
+
+[node name="Graph" type="Control" parent="Hud/Panel/Margin/Rows"]
+unique_name_in_owner=true
+custom_minimum_size=Vector2(350, 212)
+script=ExtResource("2_graph")
+
+[node name="Result" type="Label" parent="Hud/Panel/Margin/Rows"]
+unique_name_in_owner=true
+text="Reference apex: 2.00 m"
+
+[node name="LimitControls" type="HBoxContainer" parent="Hud/Panel/Margin/Rows"]
+theme_override_constants/separation=9
+
+[node name="Limiter" type="CheckButton" parent="Hud/Panel/Margin/Rows/LimitControls"]
+unique_name_in_owner=true
+text="Limit Push"
+
+[node name="SpeedLimit" type="SpinBox" parent="Hud/Panel/Margin/Rows/LimitControls"]
+unique_name_in_owner=true
+custom_minimum_size=Vector2(116, 0)
+select_all_on_focus=true
+suffix="m/s"
+
+[node name="Restart" type="Button" parent="Hud/Panel/Margin/Rows"]
+unique_name_in_owner=true
+text="Run again"

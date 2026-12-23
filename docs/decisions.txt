@@ -1,6 +1,6 @@
 Scope: one private Godot 4 grey-box block. A player must cross it using Steelpush and Ironpull anchors and land under control. Pewter then Tin are optional; no story, multiplayer, large city, custom art, or release.
 
-This repository is local with no remote. Do not publish or share assets, source, or logs through external AI services without permission. Obtain the rights holder's permission before changing the release scope.
+This repository is local with no remote. Keep project-specific descriptions and prompts, assets, source, logs, and captures on this machine; do not send them to hosted workers or web chat. Obtain the rights holder's permission before changing the release scope.
 
 Reference baseline: copied the vertical simulator and tests from mistborn-steelpush-proof. Keep that checkout intact because the Cosmere viewer imports it. The browser prototype is a throwaway feel test; its preview is stopped. Author the reference in Python and port it once to Godot.
 

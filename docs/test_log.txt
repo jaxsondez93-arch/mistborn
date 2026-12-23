@@ -10,3 +10,12 @@ No impacts; the minimum sampled height was 1 m at each rate.
 Separate stock contact check: floor scenario, mass ratio 0.01, pull ratio -2, restitution 0, duration 3 s. Maximum absolute energy residual at 0.004/0.002/0.001 s: 8.188e-05 / 1.244e-05 / 7.424e-07 J. Both supported bodies were in liftoff at 3 s for these three steps. This does not establish convergence across restitution or resting thresholds.
 
 Regression command: python3 -B -m unittest discover -s reference. The calibration suite checks launch height, no contact, and energy and momentum error. The limiter suite checks floor launch, free-coin recoil, speed fade, inelastic wall recovery and timestep refinement. Do not treat the one-axis wall test as a Godot collision test.
+
+Stage 2 Godot 4.8 Jolt, uncapped, four seconds from rest: 120 Hz peak 2.000047684 m; 240 Hz peak 2.000013828 m. Both were inside [1.96, 2.04] m with no contact, an initial applied force of 1030.05 N, and replacement damping set to zero. Force is applied only in _physics_process.
+
+Open game/project.godot or run godot --path game. The room starts uncapped. After a completed run, choose Limit Push, enter a speed, and click Run again. The limit bounds the pair impulse, not world velocity. The reference runs use:
+  godot --headless --fixed-fps 240 --path game -- --benchmark --hz=120
+  godot --headless --fixed-fps 240 --path game -- --benchmark --hz=240
+Add --csv=/path/to/samples.csv for height, speed, and player force at each physics step. Add --speed-limit=8 to test the gameplay mode instead.
+
+At 120 Hz the 8 m/s setting produced a 1.868998408 m apex; lowering it to 0.5 m/s produced 1.439055920 m (1.439071417 m at 240 Hz). Neither limited run touched the floor. These are fixed-anchor tests, not loose-coin or traversal tests.
