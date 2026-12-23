@@ -1,6 +1,5 @@
 extends Control
 
-const TARGET_HEIGHT := 2.0
 const INK := Color(0.83, 0.88, 0.91)
 const GRID := Color(0.26, 0.33, 0.39)
 const TRACE := Color(0.34, 0.85, 0.91)
@@ -12,14 +11,16 @@ var _coin_heights := PackedFloat32Array()
 var _sample_steps := 1
 var _seconds := 4.0
 var _ceiling := 2.2
+var _reference := NAN
 
 
-func reset_trace(steps: int, seconds: float) -> void:
+func reset_trace(steps: int, seconds: float, reference: float) -> void:
 	_heights.clear()
 	_coin_heights.clear()
 	_sample_steps = steps
 	_seconds = seconds
 	_ceiling = 2.2
+	_reference = reference
 	queue_redraw()
 
 
@@ -39,16 +40,18 @@ func _draw() -> void:
 		return
 	var font := ThemeDB.fallback_font
 	draw_rect(plot, Color(0.07, 0.10, 0.13))
-	for height: float in [0.0, 1.0, TARGET_HEIGHT]:
+	for height in range(int(_ceiling) + 1):
 		var y := plot.end.y - plot.size.y * height / _ceiling
-		var color := TARGET if height == TARGET_HEIGHT else GRID
-		draw_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), color, 1.0)
+		draw_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), GRID, 1.0)
 		draw_string(font, Vector2(3, y + 5), "%d m" % int(height), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
 	for tick in range(5):
 		var x := lerpf(plot.position.x, plot.end.x, tick / 4.0)
 		draw_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), GRID, 1.0)
 		draw_string(font, Vector2(x - 6, plot.end.y + 18), "%s s" % str(_seconds * tick / 4.0),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+	if not is_nan(_reference):
+		var y := plot.end.y - plot.size.y * _reference / _ceiling
+		draw_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), TARGET, 1.0)
 	_draw_trace(plot, _heights, TRACE)
 	_draw_trace(plot, _coin_heights, COIN_TRACE)
 

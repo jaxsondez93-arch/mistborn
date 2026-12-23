@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://levels/fixed_anchor.gd" id="1_room"]
 [ext_resource type="Script" path="res://debug/height_graph.gd" id="2_graph"]
@@ -45,6 +45,13 @@ ambient_light_source=2
 ambient_light_color=Color(0.68, 0.75, 0.85, 1)
 ambient_light_energy=0.7
 
+[sub_resource type="BoxMesh" id="WallMesh"]
+material=SubResource("FloorMaterial")
+size=Vector3(0.25, 2.4, 1.9)
+
+[sub_resource type="BoxShape3D" id="WallShape"]
+size=Vector3(0.25, 2.4, 1.9)
+
 [node name="FixedAnchor" type="Node3D"]
 script=ExtResource("1_room")
 
@@ -70,6 +77,17 @@ shape=SubResource("FloorShape")
 
 [node name="FloorMesh" type="MeshInstance3D" parent="Floor"]
 mesh=SubResource("FloorMesh")
+
+[node name="Wall" type="StaticBody3D" parent="."]
+visible=false
+position=Vector3(0.425, 1.2, 0)
+
+[node name="WallShape" type="CollisionShape3D" parent="Wall"]
+shape=SubResource("WallShape")
+disabled=true
+
+[node name="WallMesh" type="MeshInstance3D" parent="Wall"]
+mesh=SubResource("WallMesh")
 
 [node name="Coin" type="StaticBody3D" parent="."]
 

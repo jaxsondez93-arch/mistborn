@@ -15,14 +15,16 @@ const FADE_START := 0.75
 const CONTACT_RECOVERY_S := 0.05
 const SETTLE_S := 0.15
 
-enum Setup { ANCHOR, AIR, FLOOR }
-const SETUP_NAMES := ["Fixed anchor", "Loose coin · airborne", "Loose coin · on floor"]
-const SETUP_KEYS := ["anchor", "air", "floor"]
+enum Setup { ANCHOR, AIR, FLOOR, WALL }
+const SETUP_NAMES := ["Fixed anchor", "Loose coin · airborne", "Loose coin · on floor", "Loose coin · against wall"]
+const SETUP_KEYS := ["anchor", "air", "floor", "wall"]
 
 @onready var player: RigidBody3D = $Player
 @onready var anchor: StaticBody3D = $Coin
 @onready var loose_coin: RigidBody3D = $LooseCoin
 @onready var floor_body: StaticBody3D = $Floor
+@onready var wall: StaticBody3D = $Wall
+@onready var wall_shape: CollisionShape3D = $Wall/WallShape
 @onready var anchor_shape: CollisionShape3D = $Coin/CoinShape
 @onready var loose_shape: CollisionShape3D = $LooseCoin/CoinShape
 @onready var graph = %Graph
@@ -53,7 +55,18 @@ var _csv_path := ""
 var _csv: FileAccess
 var _setup := Setup.ANCHOR
 var _settle_ticks := 0
-var _first_floor_time := -1.0
+var _first_support_time := -1.0
+var _axis := Vector3.UP
+var _support_body: StaticBody3D
+var _support_plane := 0.0
+var _coin_clearance := COIN_FLOOR_HEIGHT
+var _initial_coin_position := 0.0
+var _floor_reference := 0.0
+var _floor_full_force := false
+var _wall_impulse := 0.0
+var _wall_settled_speed := 0.0
+var _wall_impact_force := 0.0
+var _wall_recovered_force := 0.0
 var _coin_low := INF
 var _peak_coin_speed := 0.0
 var _peak_air_relative_speed := 0.0
@@ -92,7 +105,7 @@ func _ready() -> void:
 		elif arg.begins_with("--setup="):
 			var selection := SETUP_KEYS.find(arg.trim_prefix("--setup="))
 			if selection < 0:
-				_fail("Expected --setup=anchor, air, or floor")
+				_fail("Expected --setup=anchor, air, floor, or wall")
 				return
 			setup_input.select(selection)
 		elif arg.begins_with("--csv="):
@@ -139,7 +152,13 @@ func _begin() -> void:
 	var has_loose := _setup != Setup.ANCHOR
 	_run_limit = limit_input.value if has_loose or limit_toggle.button_pressed else 0.0
 	_settle_ticks = ceili(SETTLE_S * Engine.physics_ticks_per_second) if _setup == Setup.FLOOR else 0
-	_first_floor_time = -1.0
+	_first_support_time = -1.0
+	_floor_reference = 0.0
+	_floor_full_force = false
+	_wall_impulse = 0.0
+	_wall_settled_speed = 0.0
+	_wall_impact_force = 0.0
+	_wall_recovered_force = 0.0
 	_coin_low = INF
 	_peak_coin_speed = 0.0
 	_peak_air_relative_speed = 0.0
@@ -149,20 +168,30 @@ func _begin() -> void:
 	_contact = false
 	_done = false
 	_restart = false
-	player.freeze = _settle_ticks > 0
-	player.position = Vector3.UP
-	player.linear_velocity = Vector3.ZERO
-	player.reset_physics_interpolation()
+	var wall_run := _setup == Setup.WALL
+	_axis = Vector3.LEFT if wall_run else Vector3.UP
+	_support_body = wall if wall_run else floor_body
+	_support_plane = -(wall.position.x - (wall_shape.shape as BoxShape3D).size.x * 0.5) if wall_run else 0.0
+	_coin_clearance = (loose_shape.shape as CylinderShape3D).radius if wall_run else COIN_FLOOR_HEIGHT
+	wall.visible = wall_run
+	wall_shape.disabled = not wall_run
 	anchor.visible = not has_loose
 	anchor_shape.disabled = has_loose
 	loose_coin.visible = has_loose
 	loose_shape.disabled = not has_loose
-	loose_coin.freeze = not has_loose
+	for body: RigidBody3D in [player, loose_coin]:
+		body.freeze = true
+		body.axis_lock_linear_x = not wall_run
+		body.axis_lock_linear_y = wall_run
+	player.position = Vector3(-1.95, 1.0, 0.0) if wall_run else Vector3.UP
 	var coin_y := COIN_AIR_HEIGHT if _setup == Setup.AIR else COIN_FLOOR_HEIGHT
-	loose_coin.position = Vector3(0.0, coin_y, 0.0)
-	loose_coin.linear_velocity = Vector3.ZERO
-	loose_coin.reset_physics_interpolation()
-	graph.reset_trace(_steps, DURATION)
+	loose_coin.position = Vector3(-1.15, 1.0, 0.0) if wall_run else Vector3(0.0, coin_y, 0.0)
+	player.freeze = _settle_ticks > 0
+	loose_coin.freeze = not has_loose
+	for body: RigidBody3D in [player, loose_coin]:
+		body.linear_velocity = Vector3.ZERO
+		body.reset_physics_interpolation()
+	graph.reset_trace(_steps, DURATION, REFERENCE_PEAK if _setup == Setup.ANCHOR else NAN)
 	coin_readout.visible = has_loose
 	coin_readout.text = "Coin height —   Speed —"
 	var mode := "uncapped Push" if _run_limit == 0.0 else "Push limit %.1f m/s" % _run_limit
@@ -175,16 +204,24 @@ func _begin() -> void:
 		if _csv == null:
 			_fail("Cannot open CSV: " + _csv_path)
 			return
-		_csv.store_csv_line(PackedStringArray(["time_s", "height_m", "vertical_speed_m_s", "force_on_player_y_n",
-			"coin_height_m", "coin_vertical_speed_m_s", "coin_on_floor"]))
+		if wall_run:
+			_csv.store_csv_line(PackedStringArray(["time_s", "player_wall_distance_m", "recoil_speed_m_s",
+				"recoil_force_n", "coin_wall_distance_m", "coin_speed_away_from_wall_m_s", "coin_on_wall"]))
+		else:
+			_csv.store_csv_line(PackedStringArray(["time_s", "height_m", "vertical_speed_m_s", "force_on_player_y_n",
+				"coin_height_m", "coin_vertical_speed_m_s", "coin_on_floor"]))
 
 
-func _coin_touches_floor() -> bool:
-	return loose_coin.position.y <= COIN_FLOOR_HEIGHT + 0.02 and loose_coin.get_contact_count() > 0 \
-		and floor_body in loose_coin.get_colliding_bodies()
+func _distance_from_support(position: Vector3) -> float:
+	return position.dot(_axis) - _support_plane
 
 
-func _bounded_push(raw: Vector3, coin_velocity: Vector3, on_floor: bool, time: float, dt: float) -> Vector3:
+func _coin_touches_support() -> bool:
+	return _distance_from_support(loose_coin.position) <= _coin_clearance + 0.02 \
+		and loose_coin.get_contact_count() > 0 and _support_body in loose_coin.get_colliding_bodies()
+
+
+func _bounded_push(raw: Vector3, coin_velocity: Vector3, on_support: bool, time: float, dt: float) -> Vector3:
 	if _run_limit == 0.0 or raw.is_zero_approx():
 		return raw
 	var direction := raw.normalized()
@@ -192,13 +229,13 @@ func _bounded_push(raw: Vector3, coin_velocity: Vector3, on_floor: bool, time: f
 	var magnitude := raw.length()
 	var u := clampf((along / _run_limit - FADE_START) / (1.0 - FADE_START), 0.0, 1.0)
 	var faded := magnitude * (1.0 - u) * (1.0 - u) * (1.0 + 2.0 * u)
-	var floor_supported := on_floor and direction.y > 0.0 and coin_velocity.y < 0.01
-	if floor_supported and _first_floor_time > 0.0 and _recovery_force.dot(direction) >= 0.0:
-		var progress := clampf((time - _first_floor_time) / CONTACT_RECOVERY_S, 0.0, 1.0)
+	var supported := on_support and direction.dot(_axis) > 0.0 and coin_velocity.dot(_axis) < 0.01
+	if supported and _first_support_time > 0.0 and _recovery_force.dot(direction) >= 0.0:
+		var progress := clampf((time - _first_support_time) / CONTACT_RECOVERY_S, 0.0, 1.0)
 		faded = lerpf(minf(faded, _recovery_force.length()), faded, smoothstep(0.0, 1.0, progress))
-	# The solver carries downward load when there is real floor contact.
+	# Only a real contact in the direction of the coin's force carries its load.
 	# Still apply the opposite force to the rigid coin; never pin it for a Push.
-	var coin_mobile := _setup != Setup.ANCHOR and not floor_supported
+	var coin_mobile := _setup != Setup.ANCHOR and not supported
 	var inverse_sum := 1.0 / player.mass + (1.0 / loose_coin.mass if coin_mobile else 0.0)
 	var gravity_drift := 0.0 if coin_mobile else -direction.y * gravity * dt
 	var available_speed := maxf(0.0, _run_limit - along - maxf(0.0, gravity_drift))
@@ -212,61 +249,91 @@ func _physics_process(dt: float) -> void:
 	if _done:
 		return
 	var has_loose := _setup != Setup.ANCHOR
-	var on_floor := has_loose and _coin_touches_floor()
+	var on_support := has_loose and _coin_touches_support()
 	if _settle_ticks > 0:
 		_settle_ticks -= 1
 		if _settle_ticks > 0:
 			return
 		player.freeze = false
 		result.text = "Limit applies to Push, not gravity."
-	var y := player.position.y
+	var y := _distance_from_support(player.position)
+	var velocity := player.linear_velocity.dot(_axis)
 	var time := float(_tick) / Engine.physics_ticks_per_second
 	var target_position := loose_coin.position if has_loose else anchor.position
+	var coin_distance := _distance_from_support(target_position)
 	var coin_velocity := loose_coin.linear_velocity if has_loose else Vector3.ZERO
-	if on_floor and _first_floor_time < 0.0:
-		_first_floor_time = time
+	var coin_speed := coin_velocity.dot(_axis)
+	if on_support and _first_support_time < 0.0:
+		_first_support_time = time
 		_recovery_force = _last_force if _tick > 0 else Vector3.ZERO
 	if has_loose:
-		_coin_low = minf(_coin_low, target_position.y)
+		_coin_low = minf(_coin_low, coin_distance)
 		_peak_coin_speed = maxf(_peak_coin_speed, coin_velocity.length())
-		if _first_floor_time < 0.0:
-			_peak_air_relative_speed = maxf(_peak_air_relative_speed, (player.linear_velocity - coin_velocity).y)
-		if _tick == 1 and _setup == Setup.AIR and not on_floor:
-			_first_step_pair_residual = player.mass * (player.linear_velocity.y - _initial_player_velocity + gravity * dt) \
-				+ loose_coin.mass * (coin_velocity.y - _initial_coin_velocity + gravity * dt)
+		if _first_support_time < 0.0:
+			_peak_air_relative_speed = maxf(_peak_air_relative_speed, velocity - coin_speed)
+		if _tick == 1 and _setup != Setup.FLOOR and not on_support:
+			var gravity_step := _axis.y * gravity * dt
+			_first_step_pair_residual = player.mass * (velocity - _initial_player_velocity + gravity_step) \
+				+ loose_coin.mass * (coin_speed - _initial_coin_velocity + gravity_step)
+		if _setup == Setup.WALL and _first_support_time >= 0.0 \
+				and time >= _first_support_time + CONTACT_RECOVERY_S:
+			_wall_settled_speed = maxf(_wall_settled_speed, absf(coin_speed))
 	_peak = maxf(_peak, y)
 	_low = minf(_low, y)
-	_peak_upward_speed = maxf(_peak_upward_speed, player.linear_velocity.y)
+	_peak_upward_speed = maxf(_peak_upward_speed, velocity)
 	_contact = _contact or player.get_contact_count() != 0
 	var d := target_position - player.position
 	var r := d.length()
 	var raw := -STRENGTH * d / (maxf(r, EPSILON) * pow(r + DELTA, 2))
-	var upward := _bounded_push(raw, coin_velocity, on_floor, time, dt)
+	var applied := _bounded_push(raw, coin_velocity, on_support, time, dt)
+	var axial_force := applied.dot(_axis)
 	if _tick == 0:
-		_initial_force = raw.y
-		_initial_applied = upward.y
-		_initial_player_velocity = player.linear_velocity.y
-		_initial_coin_velocity = coin_velocity.y
+		_initial_force = raw.dot(_axis)
+		_initial_applied = axial_force
+		_initial_player_velocity = velocity
+		_initial_coin_velocity = coin_speed
+		_initial_coin_position = coin_distance
+		if _setup == Setup.FLOOR:
+			_set_floor_reference(coin_distance, r)
+	if _setup == Setup.WALL and _first_support_time >= 0.0:
+		var after_hit := time - _first_support_time
+		if after_hit == 0.0:
+			_wall_impact_force = axial_force
+		elif after_hit <= CONTACT_RECOVERY_S + dt:
+			_wall_recovered_force = maxf(_wall_recovered_force, axial_force)
 	if not _benchmark:
 		graph.append_height(y, target_position.y if has_loose else NAN)
-		readout.text = "Player %.3f m   Peak %.3f m" % [y, _peak]
+		var wall_run := _setup == Setup.WALL
+		readout.text = "%s %.3f m   Peak %.3f m" % ["Wall distance" if wall_run else "Player", y, _peak]
 		if has_loose:
+			var status := "On wall" if wall_run else "On floor"
 			coin_readout.text = "Coin %.3f m · %.2f m/s peak · %s" % [
-				target_position.y, _peak_coin_speed, "On floor" if on_floor else "In air"]
+				coin_distance, _peak_coin_speed, status if on_support else "In air"]
 	if _csv != null:
-		_csv.store_csv_line(PackedStringArray([str(time), str(y), str(player.linear_velocity.y),
-			str(upward.y) if _tick < _steps else "", str(target_position.y), str(coin_velocity.y), str(on_floor)]))
+		_csv.store_csv_line(PackedStringArray([str(time), str(y), str(velocity),
+			str(axial_force) if _tick < _steps else "", str(coin_distance), str(coin_speed), str(on_support)]))
 	if _tick == _steps:
-		_finish()
+		_finish(velocity)
 		return
-	player.apply_central_force(upward)
+	player.apply_central_force(applied)
 	if has_loose:
-		loose_coin.apply_central_force(-upward)
-	_last_force = upward
+		loose_coin.apply_central_force(-applied)
+	if _setup == Setup.WALL:
+		_wall_impulse += axial_force * dt
+	_last_force = applied
 	_tick += 1
 
 
-func _finish() -> void:
+func _set_floor_reference(coin_height: float, separation: float) -> void:
+	var strength_per_mass := STRENGTH / player.mass
+	_floor_reference = coin_height + strength_per_mass / (gravity * (separation + DELTA)) - DELTA
+	var equilibrium := sqrt(strength_per_mass / gravity) - DELTA
+	var peak_speed_sq := 2.0 * (gravity * (separation - equilibrium)
+		+ strength_per_mass * (1.0 / (separation + DELTA) - 1.0 / (equilibrium + DELTA)))
+	_floor_full_force = sqrt(maxf(0.0, peak_speed_sq)) <= FADE_START * _run_limit
+
+
+func _finish(recoil_speed: float) -> void:
 	_done = true
 	player.freeze = true
 	loose_coin.freeze = true
@@ -274,6 +341,9 @@ func _finish() -> void:
 		_csv.close()
 		_csv = null
 	_update_controls()
+	if _setup == Setup.WALL:
+		_finish_wall(recoil_speed)
+		return
 	if _setup != Setup.ANCHOR:
 		_finish_loose()
 		return
@@ -299,21 +369,50 @@ func _finish() -> void:
 
 
 func _finish_loose() -> void:
-	var passes := _first_floor_time >= 0.0 and _coin_low >= COIN_FLOOR_HEIGHT - 0.02 and not _contact
+	var passes := _first_support_time >= 0.0 and _coin_low >= COIN_FLOOR_HEIGHT - 0.02 and not _contact
 	if _setup == Setup.AIR:
-		passes = passes and _first_floor_time > 0.0 and _initial_applied > 0.0 \
+		passes = passes and _first_support_time > 0.0 and _initial_applied > 0.0 \
 			and _peak_air_relative_speed > 0.0 and _peak_air_relative_speed <= _run_limit + 0.01 \
 			and absf(_first_step_pair_residual) < 0.002
 	else:
-		passes = passes and _first_floor_time == 0.0 and _initial_applied > 0.0 and _peak > 1.001
-	result.text = "%s · %s · %.3f m player apex" % ["PASS" if passes else "CHECK",
-		("floor contact at %.3f s" % _first_floor_time) if _first_floor_time >= 0.0 else "no floor contact", _peak]
+		passes = passes and _first_support_time == 0.0 and _initial_applied > 0.0 and _peak > 1.001 \
+			and absf(_initial_coin_position - COIN_FLOOR_HEIGHT) < 0.001
+		if _floor_full_force:
+			passes = passes and absf(_peak - _floor_reference) < 0.002
+	if _setup == Setup.FLOOR:
+		result.text = "%s · %.3f m apex · %.3f m reference" % ["PASS" if passes else "CHECK", _peak, _floor_reference]
+	else:
+		result.text = "%s · %s · %.3f m player apex" % ["PASS" if passes else "CHECK",
+			("floor contact at %.3f s" % _first_support_time) if _first_support_time >= 0.0 else "no floor contact", _peak]
 	if _benchmark:
 		print("LOOSE_COIN " + JSON.stringify({
 			"setup": SETUP_KEYS[_setup], "hz": Engine.physics_ticks_per_second, "steps": _tick,
-			"peak_m": _peak, "first_floor_s": _first_floor_time, "minimum_coin_m": _coin_low,
+			"peak_m": _peak, "first_floor_s": _first_support_time, "minimum_coin_m": _coin_low,
+			"initial_coin_m": _initial_coin_position, "floor_reference_m": _floor_reference,
 			"peak_coin_m_s": _peak_coin_speed, "peak_air_relative_m_s": _peak_air_relative_speed,
 			"initial_applied_n": _initial_applied, "first_step_pair_residual_ns": _first_step_pair_residual,
 			"speed_limit_m_s": _run_limit, "player_contact": _contact, "pass": passes,
+		}))
+		get_tree().quit(0 if passes else 1)
+
+
+func _finish_wall(recoil_speed: float) -> void:
+	var momentum_error := player.mass * recoil_speed - _wall_impulse
+	var pinned := _coin_touches_support()
+	var passes := pinned and _first_support_time > 0.0 and _coin_low >= _coin_clearance - 0.02 \
+		and _peak_air_relative_speed <= _run_limit + 0.02 and _wall_settled_speed < 0.02 \
+		and _wall_recovered_force > _wall_impact_force + 10.0 and recoil_speed > 0.0 \
+		and absf(momentum_error) < 0.002 and not _contact
+	result.text = "%s · %s · recoil %.2f m/s" % ["PASS" if passes else "CHECK",
+		("wall contact at %.3f s" % _first_support_time) if _first_support_time >= 0.0 else "no wall contact", recoil_speed]
+	if _benchmark:
+		print("WALL_COIN " + JSON.stringify({
+			"hz": Engine.physics_ticks_per_second, "steps": _tick, "speed_limit_m_s": _run_limit,
+			"first_wall_s": _first_support_time, "minimum_wall_distance_m": _coin_low, "pinned": pinned,
+			"peak_coin_m_s": _peak_coin_speed, "peak_free_relative_m_s": _peak_air_relative_speed,
+			"impact_push_n": _wall_impact_force, "recovered_push_n": _wall_recovered_force,
+			"max_settled_coin_m_s": _wall_settled_speed, "recoil_m_s": recoil_speed,
+			"pair_impulse_ns": _wall_impulse, "player_momentum_residual_ns": momentum_error,
+			"first_step_pair_residual_ns": _first_step_pair_residual, "pass": passes,
 		}))
 		get_tree().quit(0 if passes else 1)
