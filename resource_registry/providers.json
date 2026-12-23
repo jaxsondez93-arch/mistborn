@@ -7,10 +7,12 @@
   "research_scope": {
     "historical_checkpoint": "67154881f6",
     "allowed_roles": {"A1": "Sam", "A2": null, "B1": "Klaid", "B2": "Jaxson"},
-    "browser_sign_in_evidence": {"Sam": "user_reported", "Klaid": "user_reported", "Jaxson": "user_reported"},
+    "browser_sign_in_evidence": {"Sam": "verified_visible_account", "Klaid": "verified_visible_user_confirmed_alias", "Jaxson": "verified_visible_alias"},
+    "browser_composer_observed": ["Sam", "Jaxson"],
+    "browser_composer_blocked": {"Klaid": "redirect_to_public_landing_cause_unknown"},
     "excluded_principals": ["Landon"],
     "requires_verified_allowed_principal": true,
-    "browser_handoff_verified": false,
+    "browser_handoff_verified": true,
     "claude": {"only_principal": "Sam", "requires_route_authorization_and_zero_cost_proof": true, "verified_route": false, "allow_auto_routing_to_claude": false}
   },
   "routes": {

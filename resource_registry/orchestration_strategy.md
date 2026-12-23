@@ -2,7 +2,7 @@
 
 ## Current research authorization
 
-The user authorizes browser access only under Sam, Klaid and Jaxson; all three report sign-in without independent verification. Wait for a verified secure browser handoff before any inspection. This authorization does not confer API access, billing eligibility, or permission to change settings or access unrelated files. Landon and his Antigravity route are out of scope; leave his sessions untouched. The blind science-review slot A2 is vacant, not reassigned. A route without a confirmed permitted principal is blocked, even if anonymous, functional, or advertised as free.
+The user authorizes browser access only under Sam, Klaid and Jaxson. The dedicated-browser handoff and all three identities were verified read-only. Gemini displayed an editable composer for Sam and Jaxson, but not Klaid; the cause is unverified. See the access matrix for the specific evidence. This authorization does not confer API access, billing eligibility, or permission to change settings or access unrelated files. Landon and his Antigravity route are out of scope; leave his sessions untouched. The blind science-review slot A2 is vacant, not reassigned. A route without a confirmed permitted principal is blocked, even if anonymous, functional, or advertised as free.
 
 Claude can only be considered on Sam's own separately verified, authorized zero-cost route. No such route has been verified. Do not use Claude or automatic routing that could select Claude for Klaid, Jaxson, anonymous or unassigned work. No dispatcher, paid calls, or research trials are authorized by this scope update.
 
