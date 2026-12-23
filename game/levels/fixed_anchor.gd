@@ -302,7 +302,7 @@ func _physics_process(dt: float) -> void:
 		elif after_hit <= CONTACT_RECOVERY_S + dt:
 			_wall_recovered_force = maxf(_wall_recovered_force, axial_force)
 	if not _benchmark:
-		graph.append_height(y, target_position.y if has_loose else NAN)
+		graph.append_height(y, coin_distance if has_loose else NAN)
 		var wall_run := _setup == Setup.WALL
 		readout.text = "%s %.3f m   Peak %.3f m" % ["Wall distance" if wall_run else "Player", y, _peak]
 		if has_loose:
