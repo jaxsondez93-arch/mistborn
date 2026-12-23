@@ -124,12 +124,11 @@ func reset_cycle(player: RigidBody3D, cycle: int) -> void:
 
 
 func tick(player: RigidBody3D, floor_body: StaticBody3D, step: int, time: float, gravity: float,
-		limit: float, cap: float, dt: float) -> void:
+		limit: float, cap: float, dt: float, burning: bool) -> void:
 	var now := Time.get_ticks_usec()
 	if _last_frame_usec != 0:
 		_frame_usec.append(now - _last_frame_usec)
 	_last_frame_usec = now
-	var burning := time < BURN_S
 	var sum_force := Vector3.ZERO
 	var gravity_step := Vector3.UP * gravity * dt
 	highest = 0.0
@@ -174,8 +173,11 @@ func tick(player: RigidBody3D, floor_body: StaticBody3D, step: int, time: float,
 		_target_inverse[i] = (1.0 - dir.y * dir.y if supported else 1.0) / body.mass
 		# A downward Push on a supported target leaves free fall only on the player.
 		var drift := maxf(0.0, -gravity_step.dot(dir)) if supported else 0.0
-		_headroom[i] = maxf(0.0, limit - along - drift)
-		_forces[i] = dir * (minf(magnitude, cap) * Push.fade(along, limit))
+		var headroom := maxf(0.0, limit - along - drift)
+		_headroom[i] = headroom
+		var faded := minf(magnitude, cap) * Push.fade(along, limit)
+		var inverse_pair := 1.0 / player.mass + _target_inverse[i]
+		_forces[i] = dir * minf(faded, headroom / (inverse_pair * dt))
 		sum_force += _forces[i]
 	if step % 4 == 0:
 		_measure_overlap()

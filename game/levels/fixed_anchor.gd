@@ -60,6 +60,13 @@ var _peak_upward_speed := 0.0
 var _run_limit := 0.0
 var _run_cap := 0.0
 var _block_trial := BlockTrial.new()
+var _block_burn_ticks := 0
+var _manual := false
+var _manual_waiting := false
+var _manual_released := false
+var _manual_input := 0
+var _block_burnout: Dictionary
+var _block_peak_speeds := Vector2.ZERO
 var _group_trial := GroupTrial.new()
 var _group_cycle := 0
 var _group_cycles := 1
@@ -149,12 +156,58 @@ func _ready() -> void:
 		_fail("Repeated cycles require --benchmark --setup=stress without --csv")
 		return
 	restart_button.pressed.connect(_request_restart)
+	restart_button.tooltip_text = "Automatic replay. For manual Push, hold Space or left mouse in the room. R resets."
 	limit_toggle.toggled.connect(func(_enabled: bool): _update_controls())
 	setup_input.item_selected.connect(func(_index: int): _update_controls())
 	_begin()
 
 
+func _input(event: InputEvent) -> void:
+	if not _manual or _manual_input == 0:
+		return
+	if (event is InputEventKey and event.physical_keycode == _manual_input and not event.pressed) \
+			or (event is InputEventMouseButton and -event.button_index == _manual_input and not event.pressed):
+		_manual_input = 0
+		_manual_released = true
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _manual_input != 0:
+		_manual_input = 0
+		_manual_released = true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _benchmark:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
+		_manual = true
+		_manual_waiting = true
+		_manual_input = 0
+		_restart = true
+	elif _done or _manual_waiting:
+		var button := 0
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE:
+			button = KEY_SPACE
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			button = -MOUSE_BUTTON_LEFT
+		if button == 0:
+			return
+		_request_restart()
+		_manual = true
+		_manual_waiting = false
+		_manual_input = button
+		get_viewport().gui_release_focus()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
 func _request_restart() -> void:
+	_manual = false
+	_manual_waiting = false
+	_manual_input = 0
 	if limit_input.editable:
 		limit_input.apply()
 	if force_cap_input.editable:
@@ -183,6 +236,7 @@ func _fail(message: String) -> void:
 
 
 func _begin() -> void:
+	_manual_released = _manual and _manual_input == 0
 	_tick = 0
 	_peak = -INF
 	_low = INF
@@ -190,7 +244,7 @@ func _begin() -> void:
 	_setup = setup_input.selected as Setup
 	var block_run := _setup == Setup.BLOCK
 	var group_run := _setup >= Setup.TWO
-	var duration := BlockTrial.DURATION if block_run else (GroupTrial.DURATION if group_run else DURATION)
+	var duration := BlockTrial.DURATION + 3.0 if block_run else (GroupTrial.DURATION if group_run else DURATION)
 	var has_loose := _setup in [Setup.AIR, Setup.FLOOR, Setup.WALL]
 	_steps = roundi(duration * Engine.physics_ticks_per_second)
 	_run_limit = limit_input.value if _setup != Setup.ANCHOR or limit_toggle.button_pressed else 0.0
@@ -225,10 +279,11 @@ func _begin() -> void:
 	loose_shape.disabled = not has_loose
 	block.visible = block_run
 	block_shape.disabled = not block_run
-	floor_body.visible = not group_run
-	floor_shape.disabled = group_run
-	group_floor.visible = group_run
-	group_floor_shape.disabled = not group_run
+	var wide_floor := group_run or block_run
+	floor_body.visible = not wide_floor
+	floor_shape.disabled = wide_floor
+	group_floor.visible = wide_floor
+	group_floor_shape.disabled = not wide_floor
 	_group_trial.deactivate()
 	for body: RigidBody3D in [player, loose_coin, block]:
 		body.freeze = true
@@ -242,6 +297,8 @@ func _begin() -> void:
 		player.position = BlockTrial.PLAYER_START
 		block.position = BlockTrial.BLOCK_START
 		_block_trial.reset()
+		_block_peak_speeds = Vector2.ZERO
+		_block_burn_ticks = roundi(BlockTrial.DURATION * Engine.physics_ticks_per_second)
 	var coin_y := COIN_AIR_HEIGHT if _setup == Setup.AIR else COIN_FLOOR_HEIGHT
 	loose_coin.position = Vector3(-1.15, 1.0, 0.0) if wall_run else Vector3(0.0, coin_y, 0.0)
 	player.freeze = _settle_ticks > 0
@@ -256,7 +313,7 @@ func _begin() -> void:
 		_group_cycle = 0
 		_group_trial.reset_cycle(player, _group_cycle)
 	camera.position = Vector3(3.2, 3.3, 8.5) if block_run or group_run else Vector3(4.0, 3.1, 7.2)
-	camera.size = 7.0 if block_run or group_run else 5.7
+	camera.size = 11.0 if block_run else (7.0 if group_run else 5.7)
 	camera.look_at(Vector3(0.8, 0.7, 0.0) if block_run else Vector3(1.45, 1.0, 0.0), Vector3.UP)
 	camera.reset_physics_interpolation()
 	graph.reset_trace(_steps, duration, REFERENCE_PEAK if _setup == Setup.ANCHOR else NAN)
@@ -266,10 +323,21 @@ func _begin() -> void:
 	mode_label.text = "%s · %d Hz · %s" % [SETUP_NAMES[_setup], Engine.physics_ticks_per_second, mode]
 	result.text = "Settling target…" if _settle_ticks > 0 else \
 		("Reference apex: 2.00 m" if _run_limit == 0.0 else "Limit applies to Push, not gravity.")
-	if group_run:
+	if _manual_waiting:
+		_complete_run()
+		player.freeze = true
+		block.freeze = true
+		for target in _group_trial.bodies:
+			target.freeze = true
+		result.text = "Hold Space or left mouse in the room · R resets"
+	elif _manual:
+		result.text = "Release to coast · R resets"
+	elif group_run:
 		result.text = "All targets Push together for 0.75 s."
 	_update_controls()
-	if not _csv_path.is_empty():
+	if not _manual_waiting and not _csv_path.is_empty():
+		if _csv != null:
+			_csv.close()
 		_csv = FileAccess.open(_csv_path, FileAccess.WRITE)
 		if _csv == null:
 			_fail("Cannot open CSV: " + _csv_path)
@@ -281,7 +349,8 @@ func _begin() -> void:
 			_csv.store_csv_line(columns)
 		elif block_run:
 			_csv.store_csv_line(PackedStringArray(["time_s", "player_travel_m", "player_recoil_m_s",
-				"block_travel_m", "block_speed_m_s", "block_height_m", "raw_force_n", "applied_force_n", "block_on_floor"]))
+				"block_travel_m", "block_speed_m_s", "block_height_m", "raw_force_n", "applied_force_n", "block_on_floor",
+				"player_height_m", "player_vertical_speed_m_s"]))
 		elif wall_run:
 			_csv.store_csv_line(PackedStringArray(["time_s", "player_wall_distance_m", "recoil_speed_m_s",
 				"recoil_force_n", "coin_wall_distance_m", "coin_speed_away_from_wall_m_s", "coin_on_wall"]))
@@ -329,7 +398,7 @@ func _physics_process(dt: float) -> void:
 		if _settle_ticks > 0:
 			return
 		player.freeze = false
-		result.text = "Limit applies to Push, not gravity."
+		result.text = "Release to coast · R resets" if _manual else "Limit applies to Push, not gravity."
 	if _setup == Setup.BLOCK:
 		_tick_block(dt)
 		return
@@ -366,7 +435,7 @@ func _physics_process(dt: float) -> void:
 	_contact = _contact or player.get_contact_count() != 0
 	var d := target_position - player.position
 	var raw := Push.on_player(d, COIN_MASS)
-	var applied := _bounded_push(raw, coin_velocity, on_support, time, dt)
+	var applied := Vector3.ZERO if _manual_released else _bounded_push(raw, coin_velocity, on_support, time, dt)
 	var axial_force := applied.dot(_axis)
 	if _tick == 0:
 		_initial_force = raw.dot(_axis)
@@ -408,7 +477,8 @@ func _physics_process(dt: float) -> void:
 func _tick_group(dt: float) -> void:
 	var hz := Engine.physics_ticks_per_second
 	var time := float(_tick) / hz
-	_group_trial.tick(player, group_floor, _tick, time, gravity, _run_limit, _run_cap, dt)
+	_group_trial.tick(player, group_floor, _tick, time, gravity, _run_limit, _run_cap, dt,
+		not _manual_released if _manual else time < GroupTrial.BURN_S)
 	var count := _group_trial.bodies.size()
 	if not _benchmark:
 		graph.append_height(player.position.y, _group_trial.highest)
@@ -441,8 +511,17 @@ func _tick_group(dt: float) -> void:
 
 
 func _tick_block(dt: float) -> void:
+	if _manual and player.axis_lock_linear_y:
+		_block_burn_ticks = _tick if _manual_released else _tick + 1
+		_steps = _block_burn_ticks + 3 * Engine.physics_ticks_per_second
 	var running := _tick < _steps
-	_block_trial.tick(player, block, floor_body, gravity, _run_limit, _run_cap, dt, running)
+	var burning := _tick < _block_burn_ticks
+	_block_peak_speeds = _block_peak_speeds.max(Vector2(player.linear_velocity.length(), block.linear_velocity.length()))
+	_block_trial.tick(player, block, group_floor, gravity, _run_limit, _run_cap, dt, burning)
+	if _tick == _block_burn_ticks:
+		_block_burnout = _block_trial.results(player, block, _run_cap)
+		player.axis_lock_linear_y = false
+		result.text = "Push off · Coasting"
 	if not _benchmark:
 		graph.append_height(_block_trial.player_distance, _block_trial.block_distance)
 		readout.text = "You %.2f m away · %.2f m/s" % [_block_trial.player_distance, -player.linear_velocity.x]
@@ -452,14 +531,20 @@ func _tick_block(dt: float) -> void:
 		_csv.store_csv_line(PackedStringArray([str(float(_tick) / Engine.physics_ticks_per_second),
 			str(_block_trial.player_distance), str(-player.linear_velocity.x), str(_block_trial.block_distance),
 			str(block.linear_velocity.x), str(block.position.y), str(_block_trial.raw_force),
-			str(_block_trial.applied_force) if running else "", str(_block_trial.on_floor)]))
+			str(_block_trial.applied_force), str(_block_trial.on_floor),
+			str(player.position.y), str(player.linear_velocity.y)]))
 	if running:
 		_tick += 1
 		return
-	var data := _block_trial.results(player, block, _run_cap)
+	var data := _block_burnout
+	var settled := player.linear_velocity.length() < 0.02 and block.linear_velocity.length() < 0.02 \
+		and player.get_contact_count() > 0 and _block_trial.on_floor
+	data.merge({"settled": settled, "final_player_travel_m": _block_trial.player_distance,
+		"final_block_travel_m": _block_trial.block_distance, "peak_player_speed_m_s": _block_peak_speeds.x,
+		"peak_block_speed_m_s": _block_peak_speeds.y})
 	_complete_run()
 	result.text = "%s · You %.2f m · Block %.2f m" % [
-		"PASS" if data["pass"] else "CHECK", data["player_travel_m"], data["block_travel_m"]]
+		"At rest" if settled else "Still coasting", _block_trial.player_distance, _block_trial.block_distance]
 	if _benchmark:
 		data.merge({"hz": Engine.physics_ticks_per_second, "steps": _tick, "speed_limit_m_s": _run_limit})
 		print("HEAVY_BLOCK " + JSON.stringify(data))
@@ -478,13 +563,16 @@ func _set_floor_reference(coin_height: float, separation: float) -> void:
 
 func _complete_run() -> void:
 	_done = true
-	player.freeze = true
-	loose_coin.freeze = true
-	block.freeze = true
+	if _setup != Setup.BLOCK:
+		player.freeze = true
+		loose_coin.freeze = true
+		block.freeze = true
 	if _csv != null:
 		_csv.close()
 		_csv = null
 	_update_controls()
+	if not _benchmark:
+		get_viewport().gui_release_focus()
 
 
 func _finish(recoil_speed: float) -> void:
