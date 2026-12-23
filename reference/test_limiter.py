@@ -81,8 +81,10 @@ class LimiterAcceptanceTests(unittest.TestCase):
         full = applied_at(0.0)
         self.assertLess(full, 0.0)
         self.assertAlmostEqual(applied_at(-4.0), full)
-        self.assertAlmostEqual(applied_at(4.0), full / 2)
-        self.assertLess(abs(applied_at(7.9)), abs(full) / 1000)
+        self.assertAlmostEqual(applied_at(1.4), full)
+        self.assertAlmostEqual(applied_at(6.0), full)
+        self.assertAlmostEqual(applied_at(7.0), full / 2)
+        self.assertLess(abs(applied_at(7.99)), abs(full) / 1000)
         self.assertEqual(applied_at(8.0), 0.0)
 
     def test_external_gravity_can_exceed_the_limit_without_a_pair_kick(self):
@@ -127,7 +129,7 @@ class LimiterAcceptanceTests(unittest.TestCase):
 
     def test_unclamped_trajectory_converges_as_timestep_is_refined(self):
         def final(dt):
-            return samples(Body(1.0, 0.0, 70.0), Body(0.0, 0.0, 25.0),
+            return samples(Body(1.0, 4.5, 70.0), Body(0.0, -1.7, 25.0),
                            0.1, dt)[-1]
 
         coarse, medium, fine = (final(dt) for dt in (1 / 120, 1 / 240, 1 / 480))

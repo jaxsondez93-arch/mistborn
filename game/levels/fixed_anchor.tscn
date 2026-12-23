@@ -79,6 +79,28 @@ shape=SubResource("CoinShape")
 [node name="CoinMesh" type="MeshInstance3D" parent="Coin"]
 mesh=SubResource("CoinMesh")
 
+[node name="LooseCoin" type="RigidBody3D" parent="."]
+visible=false
+position=Vector3(0, 0.025, 0)
+mass=0.005
+freeze=true
+lock_rotation=true
+axis_lock_linear_x=true
+axis_lock_linear_z=true
+can_sleep=false
+continuous_cd=true
+contact_monitor=true
+max_contacts_reported=4
+linear_damp_mode=1
+linear_damp=0.0
+
+[node name="CoinShape" type="CollisionShape3D" parent="LooseCoin"]
+shape=SubResource("CoinShape")
+disabled=true
+
+[node name="CoinMesh" type="MeshInstance3D" parent="LooseCoin"]
+mesh=SubResource("CoinMesh")
+
 [node name="Player" type="RigidBody3D" parent="."]
 position=Vector3(0, 1, 0)
 mass=70.0
@@ -119,7 +141,10 @@ theme_override_constants/separation=11
 
 [node name="Title" type="Label" parent="Hud/Panel/Margin/Rows"]
 theme_override_font_sizes/font_size=24
-text="Fixed-anchor calibration"
+text="Steelpush test room"
+
+[node name="Setup" type="OptionButton" parent="Hud/Panel/Margin/Rows"]
+unique_name_in_owner=true
 
 [node name="Mode" type="Label" parent="Hud/Panel/Margin/Rows"]
 unique_name_in_owner=true
@@ -128,6 +153,12 @@ text="Jolt · uncapped Push"
 [node name="Readout" type="Label" parent="Hud/Panel/Margin/Rows"]
 unique_name_in_owner=true
 text="Height —   Peak —"
+
+[node name="CoinReadout" type="Label" parent="Hud/Panel/Margin/Rows"]
+unique_name_in_owner=true
+visible=false
+theme_override_colors/font_color=Color(0.94, 0.72, 0.36, 1)
+text="Coin height —   Speed —"
 
 [node name="Graph" type="Control" parent="Hud/Panel/Margin/Rows"]
 unique_name_in_owner=true
@@ -144,6 +175,11 @@ theme_override_constants/separation=9
 [node name="Limiter" type="CheckButton" parent="Hud/Panel/Margin/Rows/LimitControls"]
 unique_name_in_owner=true
 text="Limit Push"
+
+[node name="LooseLimitLabel" type="Label" parent="Hud/Panel/Margin/Rows/LimitControls"]
+unique_name_in_owner=true
+visible=false
+text="Push limit"
 
 [node name="SpeedLimit" type="SpinBox" parent="Hud/Panel/Margin/Rows/LimitControls"]
 unique_name_in_owner=true

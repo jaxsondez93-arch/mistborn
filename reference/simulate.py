@@ -18,6 +18,7 @@ G = 9.81
 FORCE_STEP_FRACTION = 0.04
 REST_SPEED = 0.001
 CONTACT_RECOVERY_S = 0.05
+FADE_START = 0.75
 
 
 @dataclass(frozen=True)
@@ -191,7 +192,7 @@ def flight(player, target, inv_player, inv_target, gravity, strength, region, h,
 def _fade(pair_force, relative_v, speed_limit):
     """Fade only motion the force would accelerate: separation for Push, closing for Pull."""
     along = relative_v if pair_force > 0 else -relative_v
-    u = min(1.0, max(0.0, along / speed_limit))
+    u = min(1.0, max(0.0, (along / speed_limit - FADE_START) / (1 - FADE_START)))
     return pair_force * (1 - u)**2 * (1 + 2 * u)
 
 

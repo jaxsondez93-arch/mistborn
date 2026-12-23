@@ -4,7 +4,7 @@ The first benchmark is uncapped, with a bolted coin at y=0 and the player center
 
 The uncapped reference uses the analytical potential and resolves support release on either side of the force peak, including a peak inside the soft core when epsilon > delta.
 
-The opt-in gameplay limiter fades force by 1 - 3u^2 + 2u^3 for u from 0 to 1. Here u is pair velocity along the force divided by the limit, clamped to [0, 1]: separating for Push, closing for Pull. It does not brake motion from external forces. Each accepted interval limits pair impulse using the sum of the mobile inverse masses and reserves room for any aligned relative gravity. A stopped or bolted body does not contribute inverse mass unless it can lift.
+The opt-in gameplay limiter preserves full force up to 75% of the pair speed limit and fades to zero from there by 1 - 3u^2 + 2u^3. Here u runs from 0 to 1 over the last quarter of the speed limit, using pair velocity along the force: separating for Push, closing for Pull. It does not brake motion from external forces. Each accepted interval limits pair impulse using the sum of the mobile inverse masses and reserves room for any aligned relative gravity. A stopped or bolted body does not contribute inverse mass unless it can lift.
 
 The limiter test cases use 8 m/s; this is a relative speed limit, not a world-speed cap. Since gameplay force is held between events, its work is the applied target force times the signed relative displacement. The uncapped potential is not used for gameplay work.
 

@@ -4,9 +4,11 @@ const TARGET_HEIGHT := 2.0
 const INK := Color(0.83, 0.88, 0.91)
 const GRID := Color(0.26, 0.33, 0.39)
 const TRACE := Color(0.34, 0.85, 0.91)
+const COIN_TRACE := Color(0.94, 0.72, 0.36)
 const TARGET := Color(0.80, 0.61, 0.33)
 
 var _heights := PackedFloat32Array()
+var _coin_heights := PackedFloat32Array()
 var _sample_steps := 1
 var _seconds := 4.0
 var _ceiling := 2.2
@@ -14,14 +16,18 @@ var _ceiling := 2.2
 
 func reset_trace(steps: int, seconds: float) -> void:
 	_heights.clear()
+	_coin_heights.clear()
 	_sample_steps = steps
 	_seconds = seconds
 	_ceiling = 2.2
 	queue_redraw()
 
 
-func append_height(height: float) -> void:
+func append_height(height: float, coin_height: float = NAN) -> void:
 	_heights.append(height)
+	if not is_nan(coin_height):
+		_coin_heights.append(coin_height)
+		height = maxf(height, coin_height)
 	if height > _ceiling:
 		_ceiling = height * 1.08
 	queue_redraw()
@@ -43,12 +49,17 @@ func _draw() -> void:
 		draw_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), GRID, 1.0)
 		draw_string(font, Vector2(x - 6, plot.end.y + 18), "%s s" % str(_seconds * tick / 4.0),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
-	if _heights.size() < 2:
+	_draw_trace(plot, _heights, TRACE)
+	_draw_trace(plot, _coin_heights, COIN_TRACE)
+
+
+func _draw_trace(plot: Rect2, heights: PackedFloat32Array, trace_color: Color) -> void:
+	if heights.size() < 2:
 		return
 	var points := PackedVector2Array()
-	points.resize(_heights.size())
+	points.resize(heights.size())
 	var dx := plot.size.x / _sample_steps
 	var dy := plot.size.y / _ceiling
-	for i in range(_heights.size()):
-		points[i] = Vector2(plot.position.x + i * dx, plot.end.y - _heights[i] * dy)
-	draw_polyline(points, TRACE, 2.0, true)
+	for i in range(heights.size()):
+		points[i] = Vector2(plot.position.x + i * dx, plot.end.y - heights[i] * dy)
+	draw_polyline(points, trace_color, 2.0, true)

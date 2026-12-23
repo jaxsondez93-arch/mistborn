@@ -18,4 +18,8 @@ Open game/project.godot or run godot --path game. The room starts uncapped. Afte
   godot --headless --fixed-fps 240 --path game -- --benchmark --hz=240
 Add --csv=/path/to/samples.csv for height, speed, and player force at each physics step. Add --speed-limit=8 to test the gameplay mode instead.
 
-At 120 Hz the 8 m/s setting produced a 1.868998408 m apex; lowering it to 0.5 m/s produced 1.439055920 m (1.439071417 m at 240 Hz). Neither limited run touched the floor. These are fixed-anchor tests, not loose-coin or traversal tests.
+The original all-speed fade lowered the 120 Hz 8 m/s apex to 1.868998408 m despite a launch speed well below the cap. With full force through 75% of the limit, 8 m/s now matches the uncapped apex at both 120 and 240 Hz. At 120 Hz, 0.5, 1.5, and 3 m/s gave 1.587359786, 1.893475771, and 2.000047684 m respectively.
+
+In the room, pick Loose coin · airborne or Loose coin · on floor, then click Run again. These modes use one 5 g rigid coin with continuous collision detection, reserve the fixed anchor for its own preset, and always keep the adjustable impulse limit enabled. The cyan graph is the player; the gold graph is the coin. Use --setup=air or --setup=floor for a headless run, with --csv for coin height, speed, and floor contact.
+
+The airborne 8 m/s runs reached 8.000000 m/s relative speed at 120 Hz and 8.000008 m/s at 240 Hz. First floor contact was at 0.083333 and 0.079167 s; minimum coin-center heights were 0.019387 and 0.020919 m. The first-step pair impulse residual, after removing gravity, stayed below 0.0000004 N·s in magnitude. The floor-start coin stayed at 0.025 m; player apex was 2.063030 and 2.062988 m respectively. No player contact in any of the four loose-coin runs.
