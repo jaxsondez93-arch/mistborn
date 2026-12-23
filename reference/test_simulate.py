@@ -1,6 +1,6 @@
 import unittest
 
-from simulate import Body, DELTA, EPSILON, G, force, potential, run, trajectory
+from simulate import Body, DELTA, EPSILON, ForceLaw, G, force, potential, run, trajectory
 
 
 class MechanicsTests(unittest.TestCase):
@@ -23,6 +23,22 @@ class MechanicsTests(unittest.TestCase):
         self.assertLess(samples[-1].work_impact, 0.0)
         self.assertEqual((samples[-1].player_y, samples[-1].player_v), (1.0, 0.0))
         self.assertTrue(all(s.player_y >= 1.0 and s.target_y == 0.0 for s in samples))
+
+    def test_soft_core_can_both_lift_and_lose_support_before_cutoff(self):
+        # With epsilon > delta the peak is inside the soft core, and the
+        # weight can exceed the force at epsilon without preventing liftoff.
+        law = ForceLaw(delta=1.0, epsilon=2.0)
+        for height, rises in ((0.5, False), (1.0, True), (1.8, False)):
+            with self.subTest(height=height):
+                end = list(trajectory(Body(height, 0.0, 1.0, floor=height),
+                                      Body(0.0, 0.0, 1.0, bolted=True),
+                                      strength=32.0, gravity=3.75,
+                                      duration=0.05, dt=0.005, law=law))[-1]
+                if rises:
+                    self.assertGreater(end.player_y, height)
+                    self.assertGreater(end.player_v, 0.0)
+                else:
+                    self.assertEqual((end.player_y, end.player_v), (height, 0.0))
 
     def test_bolt_holds_under_pull_while_floor_releases(self):
         kwargs = dict(duration=0.02, dt=0.001)

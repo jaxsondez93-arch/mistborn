@@ -2,6 +2,12 @@ The baseline is a vertical, frictionless pair model. Target and player forces ar
 
 The first benchmark is uncapped, with a bolted coin at y=0 and the player center at y=1 m. Expected initial upward force: 1030.05 N. Expected equilibrium: 1.44948974 m. Expected apex: 2 m. Any cap enabled during this benchmark must leave its force unchanged.
 
-The stock resting-release calculation assumes epsilon <= delta. Supporting larger epsilon requires accounting for a force peak inside the soft core, where the current release-window formula does not apply. The reference CSV logs energy and impact work; it does not log explicit momentum columns.
+The uncapped reference uses the analytical potential and resolves support release on either side of the force peak, including a peak inside the soft core when epsilon > delta.
 
-No gameplay cap has been selected. A shared 1030.05 N ceiling still gives a free 5 g coin about 206000 m/s^2; do not treat the fixed-anchor benchmark as a loose-coin stability check. Evaluate a cap with tested mass ranges before tuning the level. If capped, replace the uncapped potential-drop bookkeeping with pair work F_target dot (v_target - v_player) integrated over time, keeping both forces equal and opposite.
+The opt-in gameplay limiter fades force by 1 - 3u^2 + 2u^3 for u from 0 to 1. Here u is pair velocity along the force divided by the limit, clamped to [0, 1]: separating for Push, closing for Pull. It does not brake motion from external forces. Each accepted interval limits pair impulse using the sum of the mobile inverse masses and reserves room for any aligned relative gravity. A stopped or bolted body does not contribute inverse mass unless it can lift.
+
+The limiter test cases use 8 m/s; this is a relative speed limit, not a world-speed cap. Since gameplay force is held between events, its work is the applied target force times the signed relative displacement. The uncapped potential is not used for gameplay work.
+
+A rigid stop changes velocity instantly. When an impact leaves a body resting, restore force toward the new faded value over 50 ms of simulation time by smoothstep from the force just before the impact. The fade and impulse bound still apply throughout recovery. An already-resting floor coin does not get this delay on its first launch.
+
+The momentum ledger compares change in player-plus-target momentum to the sum of gravity, sustained support (including bolts), and impact impulses. The CSV records these cumulative impulses, momentum, momentum residual, and interval mean target force.
