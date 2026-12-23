@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 RATES = (120, 240)
 FLOOR_APEX = 0.025 + 4120.2 / (70 * 9.81 * 1.975) - 1
-BLOCK_DURATION = 0.75
+BLOCK_DURATION = 3.75
 DEFAULT_CAP = 1200
 PREFIX = {'anchor': 'FIXED_ANCHOR', 'air': 'LOOSE_COIN', 'floor': 'LOOSE_COIN',
           'wall': 'WALL_COIN', 'block': 'HEAVY_BLOCK', 'two': 'COIN_GROUP',
@@ -119,7 +119,13 @@ def block_check(engine, directory, hz, speed=8, cap=None):
     near(result['block_mass_kg'], 50, 1e-6, f'{label}: mass')
     near(result['initial_applied_n'], expected_cap, 0.01, f'{label}: first force')
     require(result['initial_raw_n'] > 9e6, f'{label}: raw force not mass-proportional')
-    actual_peak = max(float(r['applied_force_n']) for r in rows[:-1])
+    release = round(0.75 * hz)
+    require(all(float(r['applied_force_n']) == 0 for r in rows[release:]),
+            f'{label}: Push continued into the coast')
+    require(float(rows[release + 1]['player_vertical_speed_m_s']) < 0
+            and result['final_player_travel_m'] > result['player_travel_m'] and result['settled'],
+            f'{label}: missing natural fall, coast, or rest')
+    actual_peak = max(float(r['applied_force_n']) for r in rows)
     require(actual_peak <= expected_cap + 0.01, f'{label}: contact force exceeded cap ({actual_peak:g} N)')
     require(result['floor_fraction'] >= 0.98, f'{label}: unstable floor contact')
     near(result['player_impulse_residual_ns'], 0, 0.002, f'{label}: player recoil impulse')
