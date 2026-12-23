@@ -12,6 +12,9 @@ const MIN_LIMIT := 0.1
 const MAX_LIMIT := 100.0
 const MIN_FORCE_CAP := 100.0
 const MAX_FORCE_CAP := 2500.0
+const PLAY_MIN_LIMIT := 2.0
+const PLAY_MIN_FORCE_CAP := 800.0
+const PLAY_MAX_FORCE_CAP := 1800.0
 const COIN_FLOOR_HEIGHT := 0.025
 const COIN_AIR_HEIGHT := 0.65
 const CONTACT_RECOVERY_S := 0.05
@@ -65,6 +68,8 @@ var _manual := false
 var _manual_waiting := false
 var _manual_released := false
 var _manual_input := 0
+var _manual_joypad := -1
+var _block_missed_floor := false
 var _block_burnout: Dictionary
 var _block_peak_speeds := Vector2.ZERO
 var _group_trial := GroupTrial.new()
@@ -101,18 +106,20 @@ var _last_force := Vector3.ZERO
 
 
 func _ready() -> void:
-	limit_input.min_value = MIN_LIMIT
-	limit_input.max_value = MAX_LIMIT
+	var args := OS.get_cmdline_user_args()
+	_benchmark = "--benchmark" in args
+	limit_input.min_value = MIN_LIMIT if _benchmark else PLAY_MIN_LIMIT
+	limit_input.max_value = MAX_LIMIT if _benchmark else DEFAULT_LIMIT
 	limit_input.step = 0.1
 	limit_input.value = DEFAULT_LIMIT
-	force_cap_input.min_value = MIN_FORCE_CAP
-	force_cap_input.max_value = MAX_FORCE_CAP
+	force_cap_input.min_value = MIN_FORCE_CAP if _benchmark else PLAY_MIN_FORCE_CAP
+	force_cap_input.max_value = MAX_FORCE_CAP if _benchmark else PLAY_MAX_FORCE_CAP
 	force_cap_input.value = Push.DEFAULT_FORCE_CAP
 	for name_text in SETUP_NAMES:
 		setup_input.add_item(name_text)
-	for arg in OS.get_cmdline_user_args():
+	for arg in args:
 		if arg == "--benchmark":
-			_benchmark = true
+			continue
 		elif arg.begins_with("--hz="):
 			var value := arg.trim_prefix("--hz=")
 			if not value.is_valid_int() or int(value) < 1 or int(value) > 1000:
@@ -125,6 +132,8 @@ func _ready() -> void:
 					or float(value) < MIN_LIMIT or float(value) > MAX_LIMIT:
 				_fail("Expected --speed-limit=0.1..100 m/s")
 				return
+			limit_input.min_value = minf(limit_input.min_value, float(value))
+			limit_input.max_value = maxf(limit_input.max_value, float(value))
 			limit_input.value = float(value)
 			limit_toggle.button_pressed = true
 		elif arg.begins_with("--force-cap="):
@@ -133,6 +142,8 @@ func _ready() -> void:
 					or float(value) < MIN_FORCE_CAP or float(value) > MAX_FORCE_CAP:
 				_fail("Expected --force-cap=100..2500 N")
 				return
+			force_cap_input.min_value = minf(force_cap_input.min_value, float(value))
+			force_cap_input.max_value = maxf(force_cap_input.max_value, float(value))
 			force_cap_input.value = float(value)
 			limit_toggle.button_pressed = true
 		elif arg.begins_with("--setup="):
@@ -156,36 +167,82 @@ func _ready() -> void:
 		_fail("Repeated cycles require --benchmark --setup=stress without --csv")
 		return
 	restart_button.pressed.connect(_request_restart)
-	restart_button.tooltip_text = "Automatic replay. For manual Push, hold Space or left mouse in the room. R resets."
+	restart_button.tooltip_text = "Automatic replay. Manual Push: hold Space, left mouse, or A. Reset: R or B."
+	Input.joy_connection_changed.connect(_joy_connection_changed)
 	limit_toggle.toggled.connect(func(_enabled: bool): _update_controls())
 	setup_input.item_selected.connect(func(_index: int): _update_controls())
 	_begin()
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and not _benchmark:
+		if event.button_index == JOY_BUTTON_A:
+			if event.pressed and (_done or _manual_waiting):
+				_start_manual(0, event.device)
+			elif not event.pressed and event.device == _manual_joypad:
+				_release_manual()
+			get_viewport().set_input_as_handled()
+		elif event.button_index == JOY_BUTTON_B and event.pressed:
+			_reset_manual()
+			get_viewport().set_input_as_handled()
+		return
 	if not _manual or _manual_input == 0:
 		return
 	if (event is InputEventKey and event.physical_keycode == _manual_input and not event.pressed) \
 			or (event is InputEventMouseButton and -event.button_index == _manual_input and not event.pressed):
-		_manual_input = 0
-		_manual_released = true
+		_release_manual()
 		get_viewport().set_input_as_handled()
 
 
+func _release_manual() -> void:
+	_manual_input = 0
+	_manual_joypad = -1
+	_manual_released = true
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _manual_input != 0:
-		_manual_input = 0
-		_manual_released = true
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and (_manual_input != 0 or _manual_joypad >= 0):
+		_release_manual()
+
+
+func _joy_connection_changed(device: int, connected: bool) -> void:
+	if not connected and device == _manual_joypad:
+		_release_manual()
+
+
+func _reset_manual() -> void:
+	_manual = true
+	_manual_waiting = true
+	_release_manual()
+	_restart = true
+
+
+func _start_manual(button: int, joypad := -1) -> void:
+	if setup_input.selected == Setup.BLOCK:
+		if not _manual_waiting or not _done or _restart or _setup != Setup.BLOCK:
+			return
+		limit_input.apply()
+		force_cap_input.apply()
+		_run_limit = limit_input.value
+		_run_cap = force_cap_input.value
+		_manual_waiting = false
+		_manual_released = false
+		_done = false
+		player.freeze = false
+		_update_controls()
+	else:
+		_request_restart()
+	_manual = true
+	_manual_input = button
+	_manual_joypad = joypad
+	get_viewport().gui_release_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _benchmark:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
-		_manual = true
-		_manual_waiting = true
-		_manual_input = 0
-		_restart = true
+		_reset_manual()
 	elif _done or _manual_waiting:
 		var button := 0
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE:
@@ -194,11 +251,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			button = -MOUSE_BUTTON_LEFT
 		if button == 0:
 			return
-		_request_restart()
-		_manual = true
-		_manual_waiting = false
-		_manual_input = button
-		get_viewport().gui_release_focus()
+		_start_manual(button)
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -208,6 +261,7 @@ func _request_restart() -> void:
 	_manual = false
 	_manual_waiting = false
 	_manual_input = 0
+	_manual_joypad = -1
 	if limit_input.editable:
 		limit_input.apply()
 	if force_cap_input.editable:
@@ -236,7 +290,8 @@ func _fail(message: String) -> void:
 
 
 func _begin() -> void:
-	_manual_released = _manual and _manual_input == 0
+	_block_missed_floor = false
+	_manual_released = _manual and _manual_input == 0 and _manual_joypad < 0
 	_tick = 0
 	_peak = -INF
 	_low = INF
@@ -323,13 +378,15 @@ func _begin() -> void:
 	mode_label.text = "%s · %d Hz · %s" % [SETUP_NAMES[_setup], Engine.physics_ticks_per_second, mode]
 	result.text = "Settling target…" if _settle_ticks > 0 else \
 		("Reference apex: 2.00 m" if _run_limit == 0.0 else "Limit applies to Push, not gravity.")
-	if _manual_waiting:
+	if _manual_waiting and block_run:
+		result.text = "Settling block…"
+	elif _manual_waiting:
 		_complete_run()
 		player.freeze = true
 		block.freeze = true
 		for target in _group_trial.bodies:
 			target.freeze = true
-		result.text = "Hold Space or left mouse in the room · R resets"
+		result.text = "Hold A, Space or left mouse · Reset: B or R"
 	elif _manual:
 		result.text = "Release to coast · R resets"
 	elif group_run:
@@ -396,6 +453,10 @@ func _physics_process(dt: float) -> void:
 	if _settle_ticks > 0:
 		_settle_ticks -= 1
 		if _settle_ticks > 0:
+			return
+		if _manual_waiting and _setup == Setup.BLOCK:
+			_complete_run()
+			result.text = "Ready · Hold A, Space or left mouse"
 			return
 		player.freeze = false
 		result.text = "Release to coast · R resets" if _manual else "Limit applies to Push, not gravity."
@@ -511,6 +572,17 @@ func _tick_group(dt: float) -> void:
 
 
 func _tick_block(dt: float) -> void:
+	if _manual:
+		var local_position := group_floor_shape.to_local(player.global_position)
+		var half_size := (group_floor_shape.shape as BoxShape3D).size * 0.5
+		if absf(local_position.x) > half_size.x or absf(local_position.z) > half_size.z:
+			_block_missed_floor = true
+			_release_manual()
+			player.freeze = true
+			block.freeze = true
+			_complete_run()
+			result.text = "Missed floor · Reset: B or R"
+			return
 	if _manual and player.axis_lock_linear_y:
 		_block_burn_ticks = _tick if _manual_released else _tick + 1
 		_steps = _block_burn_ticks + 3 * Engine.physics_ticks_per_second
@@ -521,7 +593,10 @@ func _tick_block(dt: float) -> void:
 	if _tick == _block_burn_ticks:
 		_block_burnout = _block_trial.results(player, block, _run_cap)
 		player.axis_lock_linear_y = false
-		result.text = "Push off · Coasting"
+		result.text = "Push off · Coasting" if not _manual else \
+			"Coasting · Held %.2f s" % (_block_burn_ticks * dt)
+	elif _manual and burning:
+		result.text = "Pushing · Held %.2f s" % ((_tick + 1) * dt)
 	if not _benchmark:
 		graph.append_height(_block_trial.player_distance, _block_trial.block_distance)
 		readout.text = "You %.2f m away · %.2f m/s" % [_block_trial.player_distance, -player.linear_velocity.x]
@@ -545,6 +620,8 @@ func _tick_block(dt: float) -> void:
 	_complete_run()
 	result.text = "%s · You %.2f m · Block %.2f m" % [
 		"At rest" if settled else "Still coasting", _block_trial.player_distance, _block_trial.block_distance]
+	if _manual:
+		result.text += " · Held %.2f s · Reset: B or R" % (_block_burn_ticks * dt)
 	if _benchmark:
 		data.merge({"hz": Engine.physics_ticks_per_second, "steps": _tick, "speed_limit_m_s": _run_limit})
 		print("HEAVY_BLOCK " + JSON.stringify(data))
