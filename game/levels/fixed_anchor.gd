@@ -2,6 +2,7 @@ extends Node3D
 
 const Push := preload("res://allomancy/push.gd")
 const BlockTrial := preload("res://levels/block_trial.gd")
+const GroupTrial := preload("res://levels/group_trial.gd")
 const DURATION := 4.0
 const COIN_MASS := 0.005
 const REFERENCE_PEAK := 2.0
@@ -16,15 +17,18 @@ const COIN_AIR_HEIGHT := 0.65
 const CONTACT_RECOVERY_S := 0.05
 const SETTLE_S := 0.15
 
-enum Setup { ANCHOR, AIR, FLOOR, WALL, BLOCK }
+enum Setup { ANCHOR, AIR, FLOOR, WALL, BLOCK, TWO, PILE, STRESS }
 const SETUP_NAMES := ["Fixed anchor", "Loose coin · airborne", "Loose coin · on floor",
-	"Loose coin · against wall", "50 kg metal block"]
-const SETUP_KEYS := ["anchor", "air", "floor", "wall", "block"]
+	"Loose coin · against wall", "50 kg metal block", "Two coins", "Five-coin pile", "20 loose objects"]
+const SETUP_KEYS := ["anchor", "air", "floor", "wall", "block", "two", "pile", "stress"]
 
 @onready var player: RigidBody3D = $Player
 @onready var anchor: StaticBody3D = $Coin
 @onready var loose_coin: RigidBody3D = $LooseCoin
 @onready var floor_body: StaticBody3D = $Floor
+@onready var floor_shape: CollisionShape3D = $Floor/FloorShape
+@onready var group_floor: StaticBody3D = $GroupFloor
+@onready var group_floor_shape: CollisionShape3D = $GroupFloor/FloorShape
 @onready var wall: StaticBody3D = $Wall
 @onready var wall_shape: CollisionShape3D = $Wall/WallShape
 @onready var block: RigidBody3D = $Block
@@ -56,6 +60,9 @@ var _peak_upward_speed := 0.0
 var _run_limit := 0.0
 var _run_cap := 0.0
 var _block_trial := BlockTrial.new()
+var _group_trial := GroupTrial.new()
+var _group_cycle := 0
+var _group_cycles := 1
 var _contact := false
 var _done := false
 var _restart := false
@@ -127,11 +134,20 @@ func _ready() -> void:
 				_fail("Expected --setup=" + ", ".join(SETUP_KEYS))
 				return
 			setup_input.select(selection)
+		elif arg.begins_with("--cycles="):
+			var value := arg.trim_prefix("--cycles=")
+			if not value.is_valid_int() or int(value) < 1 or int(value) > 150:
+				_fail("Expected --cycles=1..150")
+				return
+			_group_cycles = int(value)
 		elif arg.begins_with("--csv="):
 			_csv_path = arg.trim_prefix("--csv=")
 		else:
 			_fail("Unknown benchmark option: " + arg)
 			return
+	if _group_cycles > 1 and (not _benchmark or setup_input.selected != Setup.STRESS or not _csv_path.is_empty()):
+		_fail("Repeated cycles require --benchmark --setup=stress without --csv")
+		return
 	restart_button.pressed.connect(_request_restart)
 	limit_toggle.toggled.connect(func(_enabled: bool): _update_controls())
 	setup_input.item_selected.connect(func(_index: int): _update_controls())
@@ -173,7 +189,8 @@ func _begin() -> void:
 	_peak_upward_speed = 0.0
 	_setup = setup_input.selected as Setup
 	var block_run := _setup == Setup.BLOCK
-	var duration := BlockTrial.DURATION if block_run else DURATION
+	var group_run := _setup >= Setup.TWO
+	var duration := BlockTrial.DURATION if block_run else (GroupTrial.DURATION if group_run else DURATION)
 	var has_loose := _setup in [Setup.AIR, Setup.FLOOR, Setup.WALL]
 	_steps = roundi(duration * Engine.physics_ticks_per_second)
 	_run_limit = limit_input.value if _setup != Setup.ANCHOR or limit_toggle.button_pressed else 0.0
@@ -208,10 +225,16 @@ func _begin() -> void:
 	loose_shape.disabled = not has_loose
 	block.visible = block_run
 	block_shape.disabled = not block_run
+	floor_body.visible = not group_run
+	floor_shape.disabled = group_run
+	group_floor.visible = group_run
+	group_floor_shape.disabled = not group_run
+	_group_trial.deactivate()
 	for body: RigidBody3D in [player, loose_coin, block]:
 		body.freeze = true
-	player.axis_lock_linear_x = not (wall_run or block_run)
+	player.axis_lock_linear_x = not (wall_run or block_run or group_run)
 	player.axis_lock_linear_y = wall_run or block_run
+	player.axis_lock_linear_z = not group_run
 	loose_coin.axis_lock_linear_x = not wall_run
 	loose_coin.axis_lock_linear_y = wall_run
 	player.position = Vector3(-1.95, 1.0, 0.0) if wall_run else Vector3.UP
@@ -227,24 +250,36 @@ func _begin() -> void:
 	for body: RigidBody3D in [player, loose_coin, block]:
 		body.linear_velocity = Vector3.ZERO
 		body.reset_physics_interpolation()
-	camera.position = Vector3(3.2, 3.3, 8.5) if block_run else Vector3(4.0, 3.1, 7.2)
-	camera.size = 7.0 if block_run else 5.7
+	if group_run:
+		var count := GroupTrial.TWO_START.size() if _setup == Setup.TWO else GroupTrial.PILE_START.size()
+		_group_trial.activate(self, loose_coin, block, 16 if _setup == Setup.STRESS else count, _setup == Setup.STRESS)
+		_group_cycle = 0
+		_group_trial.reset_cycle(player, _group_cycle)
+	camera.position = Vector3(3.2, 3.3, 8.5) if block_run or group_run else Vector3(4.0, 3.1, 7.2)
+	camera.size = 7.0 if block_run or group_run else 5.7
 	camera.look_at(Vector3(0.8, 0.7, 0.0) if block_run else Vector3(1.45, 1.0, 0.0), Vector3.UP)
 	camera.reset_physics_interpolation()
 	graph.reset_trace(_steps, duration, REFERENCE_PEAK if _setup == Setup.ANCHOR else NAN)
-	coin_readout.visible = has_loose or block_run
-	coin_readout.text = "Block travel —" if block_run else "Coin height —   Speed —"
+	coin_readout.visible = has_loose or block_run or group_run
+	coin_readout.text = "Targets —" if group_run else ("Block travel —" if block_run else "Coin height —   Speed —")
 	var mode := "uncapped Push" if _run_limit == 0.0 else "Push limit %.1f m/s" % _run_limit
 	mode_label.text = "%s · %d Hz · %s" % [SETUP_NAMES[_setup], Engine.physics_ticks_per_second, mode]
 	result.text = "Settling target…" if _settle_ticks > 0 else \
 		("Reference apex: 2.00 m" if _run_limit == 0.0 else "Limit applies to Push, not gravity.")
+	if group_run:
+		result.text = "All targets Push together for 0.75 s."
 	_update_controls()
 	if not _csv_path.is_empty():
 		_csv = FileAccess.open(_csv_path, FileAccess.WRITE)
 		if _csv == null:
 			_fail("Cannot open CSV: " + _csv_path)
 			return
-		if block_run:
+		if group_run:
+			var columns := PackedStringArray(["time_s", "player_y_m", "targets_landed"])
+			for i in range(_group_trial.bodies.size()):
+				columns.append("target_%d_y_m" % (i + 1))
+			_csv.store_csv_line(columns)
+		elif block_run:
 			_csv.store_csv_line(PackedStringArray(["time_s", "player_travel_m", "player_recoil_m_s",
 				"block_travel_m", "block_speed_m_s", "block_height_m", "raw_force_n", "applied_force_n", "block_on_floor"]))
 		elif wall_run:
@@ -297,6 +332,9 @@ func _physics_process(dt: float) -> void:
 		result.text = "Limit applies to Push, not gravity."
 	if _setup == Setup.BLOCK:
 		_tick_block(dt)
+		return
+	if _setup >= Setup.TWO:
+		_tick_group(dt)
 		return
 	var has_loose := _setup != Setup.ANCHOR
 	var on_support := has_loose and _coin_touches_support()
@@ -365,6 +403,41 @@ func _physics_process(dt: float) -> void:
 		_wall_impulse += axial_force * dt
 	_last_force = applied
 	_tick += 1
+
+
+func _tick_group(dt: float) -> void:
+	var hz := Engine.physics_ticks_per_second
+	var time := float(_tick) / hz
+	_group_trial.tick(player, group_floor, _tick, time, gravity, _run_limit, _run_cap, dt)
+	var count := _group_trial.bodies.size()
+	if not _benchmark:
+		graph.append_height(player.position.y, _group_trial.highest)
+		readout.text = "You %.2f m · Highest target %.2f m" % [player.position.y, _group_trial.highest]
+		coin_readout.text = "%d/%d targets hit · %.2f m/s peak" % [_group_trial.landed, count, _group_trial.peak_speed]
+	if _csv != null:
+		var row := PackedStringArray([str(time), str(player.position.y), str(_group_trial.landed)])
+		for target in _group_trial.bodies:
+			row.append(str(target.position.y))
+		_csv.store_csv_line(row)
+	if _tick < _steps:
+		_tick += 1
+		return
+	_group_trial.finish_cycle()
+	_group_cycle += 1
+	if _group_cycle < _group_cycles:
+		_group_trial.reset_cycle(player, _group_cycle)
+		_tick = 0
+		return
+	var data := _group_trial.report(_run_limit)
+	for target in _group_trial.bodies:
+		target.freeze = true
+	_complete_run()
+	result.text = "%s · %d/%d targets landed" % ["PASS" if data["pass"] else "CHECK", data["min_landed"], count]
+	if _benchmark:
+		data.merge({"setup": SETUP_KEYS[_setup], "hz": hz, "cycles": _group_cycle,
+			"steps": _steps * _group_cycle, "simulated_s": GroupTrial.DURATION * _group_cycle})
+		print("COIN_GROUP " + JSON.stringify(data))
+		get_tree().quit(0 if data["pass"] else 1)
 
 
 func _tick_block(dt: float) -> void:

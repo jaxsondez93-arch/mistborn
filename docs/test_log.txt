@@ -40,3 +40,6 @@ Single-block baseline: 70 kg player starts at (-1.10, 1.00, 0) m, held still on 
   120     1200         12     3.830       8.149    1.677
   240     1200          8     3.245       6.431    1.009
 Native room replay at 120 Hz/8 m/s confirmed the force-cap field and Run again: 900 N gave 2.90 m player / 0.69 m block travel; changing the cap to 1500 N gave 3.47 m / 1.18 m. Default 1200 N.
+
+Two coins: python3 -B tools/check_physics.py --group two
+The original 120/240 Hz runs both passed: about 0.039996 N·s per coin on the first tick, with summed player+coin impulse residual after gravity below 0.00000024 N·s. Both landed by the 0.091667 s sample and settled. See two_coin_ledger.txt for the supplemental matched-time and full-trial observations: contact-free conservation demonstrated, support-phase Push not converged, and exact contact-impulse closure unverified.

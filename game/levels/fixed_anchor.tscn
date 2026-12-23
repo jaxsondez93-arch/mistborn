@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://levels/fixed_anchor.gd" id="1_room"]
 [ext_resource type="Script" path="res://debug/height_graph.gd" id="2_graph"]
@@ -12,6 +12,13 @@ size=Vector3(5, 0.3, 5)
 
 [sub_resource type="BoxShape3D" id="FloorShape"]
 size=Vector3(5, 0.3, 5)
+
+[sub_resource type="BoxMesh" id="GroupFloorMesh"]
+material=SubResource("FloorMaterial")
+size=Vector3(22, 0.3, 22)
+
+[sub_resource type="BoxShape3D" id="GroupFloorShape"]
+size=Vector3(22, 0.3, 22)
 
 [sub_resource type="StandardMaterial3D" id="PlayerMaterial"]
 albedo_color=Color(0.29, 0.76, 0.85, 1)
@@ -91,6 +98,17 @@ shape=SubResource("FloorShape")
 
 [node name="FloorMesh" type="MeshInstance3D" parent="Floor"]
 mesh=SubResource("FloorMesh")
+
+[node name="GroupFloor" type="StaticBody3D" parent="."]
+visible=false
+position=Vector3(0, -0.15, 0)
+
+[node name="FloorShape" type="CollisionShape3D" parent="GroupFloor"]
+disabled=true
+shape=SubResource("GroupFloorShape")
+
+[node name="FloorMesh" type="MeshInstance3D" parent="GroupFloor"]
+mesh=SubResource("GroupFloorMesh")
 
 [node name="Wall" type="StaticBody3D" parent="."]
 visible=false

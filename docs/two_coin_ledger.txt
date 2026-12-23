@@ -1,0 +1,52 @@
+TWO COINS — SUPPLEMENTAL SCIENTIFIC AUDIT
+
+The original 4 s engine benchmark passed at 120 and 240 Hz. The supplemental sampler observes the same fixture and settings: 8 m/s projected Push limit, 1200 N per link, 0.75 s of Push, then coast. No starting conditions, dynamics, or thresholds changed. Audit scope is t=0 to the synchronized state at t=4 s, before the room freezes the bodies. The two-coin system excludes the player unless stated otherwise. World XYZ is inertial, +Y up.
+
+Command: python3 -B tools/check_two_coin_ledger.py --out "$(mktemp -d)"
+The sampler runs Godot 4.8 Jolt sequentially at 120 and 240 Hz: godot --headless --fixed-fps 240 --path game --script "$PWD/tools/sample_two_coin.gd" -- --benchmark --setup=two --hz=<rate> --speed-limit=8
+Original wall, block and two-coin traces are separate from this audit. Two-coin benchmark evidence: ~/.local/state/mistborn/two-coins.sN10fwXV/. Supplemental JSONL sampled states and report: ~/.local/state/mistborn/two-ledger.EuQgYGEg/.
+
+Evidence types and limits:
+  A — observed step/dt, position in m, linear velocity in m/s, angular velocity in rad/s and incoming authored link force in N. The sampler reads synchronized PhysicsDirectBodyState3D before the room's physics callback; incoming_push was queued at the previous callback. No sub-tick observations or declared solver accuracy. Displayed decimals are rounded storage values, not error bounds.
+  B — contact presence, collider, shape IDs, normal, point and impulse vector from PhysicsDirectBodyState3D. The vector is Jolt's precomputed estimate, not the applied constraint impulse. Its error is not independently known, particularly in third-body contacts. There are up to four reported points per coin; missing contact points/impulses cannot be treated as exact zero in a general scene.
+  C — p=m*v, K=m*v.v/2, sum of A's authored forces times dt, force-displacement work, impulse work using midpoint velocity, contact impulse decompositions, and momentum residuals. C inherits A/B precision and model assumptions. Inferred net unidentified impulse is Delta p minus independently known gravity and Push, not a second conservation check.
+  D — gravity impulse m*(0,-9.81,0)*elapsed time, using the configured gravity and masses, including while resting. Per-coin mass 0.005 kg (stored by Godot as about 0.004999999888 kg), player 70 kg. No damping or translational axis lock in this preset, no known velocity correction during the trial. The cap modifies authored force, not the body's velocity. Rotation is locked; measured angular velocity is zero (A) so rotational K is zero here (C); no inertia was inferred.
+
+Contact setup: 0.16 m radius, 0.05 m high cylinders; rigid static slab with horizontal +Y normal. Coins have CCD enabled, can_sleep false, and replacement linear damping zero. No override on coin or slab (default friction and zero restitution). Jolt positional Baumgarte correction can change position without applying a velocity impulse. Official contact estimate and correction limitations: https://github.com/godotengine/godot-docs/blob/master/tutorials/physics/using_jolt_physics.rst#contact-impulses
+
+DEMONSTRATED — matched contact-free interval [0, 0.05] s. Before judging: residual gate 1e-4 N·s (less than 0.13% of the two launch impulses), midpoint work residual gate 0.002 J (two roughly 10 m/s coins times 1e-4 N·s each), rate difference <=0.02 m position and <=0.1 m/s velocity. All started at rest; p_i=(0,0,0) and K_i=0. Measured endpoint v (A) and reconstructed p (C), m/s and kg·m/s respectively:
+  Hz    Coin  v_f                                p_f
+  120   1     (-4.312809,-7.155748,-0.980184)      (-0.021564,-0.035779,-0.004901)
+  120   2     (+3.400650,-7.446374,+2.009475)      (+0.017003,-0.037232,+0.010047)
+  240   1     (-4.312809,-7.155748,-0.980184)      (-0.021564,-0.035779,-0.004901)
+  240   2     (+3.400650,-7.446375,+2.009475)      (+0.017003,-0.037232,+0.010047)
+  Both: p_f total about (-0.004561,-0.073011,+0.005146). J_Push (C) about (-0.004561,-0.068106,+0.005146) N·s. J_gravity (D)=(0,-0.004905,0) N·s. No contacts (B).
+  Residual norm (C): 3.97e-9 / 1.81e-9 N·s. Including the player changes the boundary: Push becomes internal and the residual is 3.05e-6 / 7.23e-6 N·s, both below the gate. Neither comparison is a convergence-order measurement.
+  K_f (C): coin 1 = 0.176915 J; coin 2 = 0.177627 J. Sum 0.354542 J at both rates. The sum of midpoint impulse work from Push and gravity is 0.354542 J. This accounts for the powered launch; it is not a kinetic-energy conservation requirement. Geometric force-displacement and midpoint impulse work differ at finite dt because the native force update changes the velocity before the ensuing displacement.
+  At 0.05 s the largest pose difference is 1.022 mm (A/C), consistent with the 1.022 mm difference from semi-implicit first-order gravity displacement (D); the largest velocity difference is 4.77e-7 m/s (A/C).
+
+FIRST REPORTED FLOOR CONTACTS (B). All four observations name GroupFloor and contain four points. The brackets are consecutive sampled ticks, not measured TOI. The K change is per struck coin over that tick (C); it includes gravity and Push, not only dissipation.
+  Hz   Coin   End tick  Bracket s                Delta translational K J
+  120  2              9  (0.066667,0.075000]      -0.183781
+  120  1             11  (0.083333,0.091667]      -0.188881
+  240  2             18  (0.070833,0.075000]      -0.179744
+  240  1             22  (0.087500,0.091667]      -0.168100
+  The 240 Hz sample resolves a partial change at first contact; the first sampled kinetic-energy change differs by 0.00404 J for coin 2 and 0.02078 J for coin 1. Exact restitution/friction work or CCD substep loss is not identifiable from the API.
+
+FULL 4 s — observed rest at both endpoints (A), so both coins individually and in total have zero signed momentum and zero translational/rotational kinetic-energy change (C). During the trial the coins reported no contact collider other than GroupFloor (B). With no other known intervention, the inferred net below is the ground reaction under that identified-force model, not an independently observed ground impulse. Sum over both coins, all vectors XYZ in N·s:
+  Term                                         120 Hz                            240 Hz
+  J_gravity (D)                                (0,-0.392400,0)                  (0,-0.392400,0)
+  J_Push (C)                                   (-0.151232,-5.471394,+0.640451)   (-0.269583,-10.776724,+1.242418)
+  Estimated ground normal (B→C)                (0,+5.863794,0)                  (0,+11.191543,0)
+  Estimated ground tangential (B→C)            (+0.148952,0,-0.637878)           (+0.269583,0,-1.242418)
+  Inferred net unidentified impulse (C)        (+0.151232,+5.863794,-0.640451)   (+0.269583,+11.169124,-1.242418)
+  Residual using estimate (B→C)                 (+0.002280,-0.0000004,-0.002573)  (-0.0000001,-0.022420,+0.0000001)
+  Other external reported contacts (B)         none                              none
+  Per-coin inferred net (C), 120 Hz: (+1.998580,+2.696573,+0.452961), (-1.847348,+3.167221,-1.093412).
+  Per-coin inferred net (C), 240 Hz: (+3.825313,+5.115618,+0.864939), (-3.555730,+6.053505,-2.107357).
+  World normal/tangential split uses (J·n)n and J-(J·n)n with +Y slab normal; it does not identify per-point friction or solver dissipation. The residual norms 0.00344 and 0.02242 N·s exceed the 1e-4 N·s scale and true solver constraint impulses are unavailable. Exact full-trial independent closure is UNVERIFIED, not a second PASS.
+  Force-displacement work (C) Push=2.67636 / 3.54105 J, gravity=0.05751 / 0.05690 J. Midpoint Push+gravity impulse work=2.07610 / 3.01844 J, estimated contact midpoint work=-2.03214 / -3.13116 J. Friction/inelastic impacts and transfer through the powered Push are modeled, but the residual is not an identifiable physical dissipation term.
+
+Rate dependence (C, source: synchronized state, incoming authored force, Push limit equation):
+  Air-relative peak 8.0000004 m/s at 120 Hz, 8.0011762 m/s at 240 Hz. At the finer peak the fast coin's link applied zero; the other link imparted +0.0011752 m/s of shared recoil along its previous direction. Direction rotation contributed about 2.2e-8 m/s. The limit constrains active links, not relative motion from a different link or later contacts.
+  Supported load is genuinely rate-dependent in this fixture. On the matched [0.10,0.25] s interval both coins report ground contact at all 18/36 sampled advances (B) and the maximum direct speed is below 1.1e-6 m/s at either rate (A). Integrating incoming authored force once as F_y*dt gives -3.85950/-7.83078 N·s (C), versus -0.068106 N·s at both rates over the airborne [0,0.05] s interval. At t=0.10 s the first coin's next authored force is 17.037 N / 34.616 N (A); the single-link headroom equation predicts an upper bound of 17.039 N / 34.620 N (C). The solver's static friction holds the coins while the limiter still treats their tangential inverse mass as mobile; when this bound is active, available force is proportional to 1/dt. This difference is not a time-label artifact or just a contact telemetry error. Keep this checkpoint intact; change the support/limiter model separately before claiming multi-contact convergence.

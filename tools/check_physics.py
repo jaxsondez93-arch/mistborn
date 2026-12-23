@@ -17,7 +17,9 @@ FLOOR_APEX = 0.025 + 4120.2 / (70 * 9.81 * 1.975) - 1
 BLOCK_DURATION = 0.75
 DEFAULT_CAP = 1200
 PREFIX = {'anchor': 'FIXED_ANCHOR', 'air': 'LOOSE_COIN', 'floor': 'LOOSE_COIN',
-          'wall': 'WALL_COIN', 'block': 'HEAVY_BLOCK'}
+          'wall': 'WALL_COIN', 'block': 'HEAVY_BLOCK', 'two': 'COIN_GROUP',
+          'pile': 'COIN_GROUP', 'stress': 'COIN_GROUP'}
+GROUP_COUNTS = {'two': 2, 'pile': 5, 'stress': 20}
 
 
 class RegressionError(RuntimeError):
@@ -34,30 +36,36 @@ def near(actual, expected, tolerance, field):
             f'{field}: got {actual:.9g}, expected {expected:.9g} ± {tolerance:g}')
 
 
-def run_case(engine, directory, setup, hz, speed=None, *, duration=4, **options):
+def run_case(engine, directory, setup, hz, speed=None, *, duration=4, keep_trace=True, **options):
     label = f'{setup}-{hz}' + (f'-{speed:g}' if speed is not None else '')
     label += ''.join(f'-{key.replace("_", "-")}-{value}' for key, value in options.items())
     trace = directory / f'{label}.csv'
-    require(not trace.exists(), f'refusing to overwrite {trace}')
     cmd = [engine, '--headless', '--fixed-fps', '240', '--path', str(ROOT / 'game'), '--',
-           '--benchmark', f'--setup={setup}', f'--hz={hz}', f'--csv={trace}']
+           '--benchmark', f'--setup={setup}', f'--hz={hz}']
+    if keep_trace:
+        require(not trace.exists(), f'refusing to overwrite {trace}')
+        cmd.append(f'--csv={trace}')
     if speed is not None:
         cmd.append(f'--speed-limit={speed}')
     cmd.extend(f'--{key.replace("_", "-")}={value}' for key, value in options.items())
     try:
-        completed = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT, timeout=20)
+        completed = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT,
+                                   timeout=20 if keep_trace else 120)
         output = completed.stdout + completed.stderr
         require(completed.returncode == 0 and '\nERROR:' not in output and 'SCRIPT ERROR' not in output,
                 f'engine exit {completed.returncode}:\n{output}')
         metrics = json.loads(next(line.split(' ', 1)[1] for line in output.splitlines()
                                   if line.startswith(PREFIX[setup] + ' ')))
-        with trace.open(newline='') as stream:
-            rows = list(csv.DictReader(stream))
-        require(metrics['pass'] and metrics['hz'] == hz, f'wrong or failed preset: {metrics}')
-        n = round(duration * hz) + 1
-        require(len(rows) == n, f'expected {n} samples, got {len(rows)}')
-        near(float(rows[0]['time_s']), 0, 1e-9, 'first sample time')
-        near(float(rows[-1]['time_s']), duration, 1e-9, 'last sample time')
+        require(metrics['pass'] and metrics['hz'] == hz and metrics.get('setup', setup) == setup,
+                f'wrong or failed preset: {metrics}')
+        rows = []
+        if keep_trace:
+            with trace.open(newline='') as stream:
+                rows = list(csv.DictReader(stream))
+            n = round(duration * hz) + 1
+            require(len(rows) == n, f'expected {n} samples, got {len(rows)}')
+            near(float(rows[0]['time_s']), 0, 1e-9, 'first sample time')
+            near(float(rows[-1]['time_s']), duration, 1e-9, 'last sample time')
         return metrics, rows
     except (RegressionError, OSError, subprocess.SubprocessError, ValueError, KeyError, StopIteration) as exc:
         raise RegressionError(f'{label}: {exc}\nCommand: {" ".join(cmd)}') from exc
@@ -122,6 +130,36 @@ def block_check(engine, directory, hz, speed=8, cap=None):
     return result
 
 
+def group_check(engine, directory, setup, hz, cycles=1):
+    extra = {'cycles': cycles} if cycles > 1 else {}
+    duration = cycles * 4
+    result, rows = run_case(engine, directory, setup, hz, 8, duration=duration, keep_trace=cycles == 1, **extra)
+    label = f'{setup} {hz} Hz'
+    count = GROUP_COUNTS[setup]
+    require(result['targets'] == count and result['min_landed'] == count,
+            f'{label}: wrong target count or missing landing: {result}')
+    near(result['simulated_s'], duration, 0, f'{label}: simulated time')
+    near(result['steps'], duration * hz, 0, f'{label}: simulated steps')
+    require(result['min_floor_gap_m'] >= -0.02 and result['min_pair_gap_m'] >= -0.023,
+            f'{label}: penetration: {result}')
+    require(result['tail_speed_m_s'] < 0.12, f'{label}: unstable settled speed: {result}')
+    if rows:
+        require(int(rows[-1]['targets_landed']) == count, f'{label}: trace is missing a landing')
+    if setup == 'two':
+        impulses = result['first_target_impulses_ns']
+        require(len(impulses) == 2, f'{label}: only one coin received an impulse')
+        for number, impulse in enumerate(impulses, 1):
+            near(impulse, 0.04, 0.0001, f'{label}: coin {number} impulse')
+        coin_sum, player = result['first_coin_sum_ns'], result['first_player_impulse_ns']
+        near(math.dist(player, [-component for component in coin_sum]), 0, 1e-6, f'{label}: combined recoil')
+        near(result['peak_free_along_m_s'], 8, 0.006, f'{label}: airborne link speed')
+    print(f'PASS {label} ({duration} simulated s): {count} landed; '
+          f'floor gap {result["min_floor_gap_m"]:.6f} m; '
+          f'tail speed {result["tail_speed_m_s"]:.6f} m/s; '
+          f'headless tick p95 {result["tick_p95_ms"]:.3f} ms', flush=True)
+    return result
+
+
 def check_room(engine, directory, block_sweep):
     wall = []
     blocks = []
@@ -152,21 +190,44 @@ def check_room(engine, directory, block_sweep):
             block_check(engine, directory, 120, speed)
 
 
+def engine_default():
+    return (os.environ.get('GODOT') or shutil.which('godot') or
+            str(Path.home() / '.local/opt/godot-4.8/godot'))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--godot', default=os.environ.get('GODOT') or shutil.which('godot') or
-                        str(Path.home() / '.local/opt/godot-4.8/godot'))
+    parser.add_argument('--godot', default=engine_default())
     parser.add_argument('--csv-dir', type=Path, help='keep fresh CSV traces in this directory')
     parser.add_argument('--block-sweep', action='store_true', help='also compare the block caps and speed limits')
+    parser.add_argument('--group', choices=GROUP_COUNTS, help='run only one loose-object group')
+    parser.add_argument('--stress', action='store_true', help='run the 600-second stress fixture at 120 Hz only')
     args = parser.parse_args()
+    if args.group and args.stress:
+        parser.error('--group and --stress are mutually exclusive')
+    if args.block_sweep and (args.group or args.stress):
+        parser.error('--block-sweep can only be used with the complete room regression')
+
+    def check(directory):
+        if args.stress:
+            group_check(args.godot, directory, 'stress', 120, 150)
+        elif args.group:
+            for hz in RATES:
+                group_check(args.godot, directory, args.group, hz)
+        else:
+            check_room(args.godot, directory, args.block_sweep)
+            for setup in GROUP_COUNTS:
+                for hz in RATES:
+                    group_check(args.godot, directory, setup, hz)
+
     try:
         if args.csv_dir is None:
             with TemporaryDirectory(prefix='mistborn-physics-') as directory:
-                check_room(args.godot, Path(directory), args.block_sweep)
+                check(Path(directory))
         else:
             directory = args.csv_dir.resolve()
             directory.mkdir(parents=True, exist_ok=True)
-            check_room(args.godot, directory, args.block_sweep)
+            check(directory)
     except (RegressionError, OSError, KeyError, ValueError) as exc:
         print(f'PHYSICS REGRESSION FAILED: {exc}', file=sys.stderr)
         return 1
