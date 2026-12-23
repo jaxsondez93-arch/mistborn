@@ -1,4 +1,6 @@
-# Four-account access audit
+# Research account access
+
+Current scope supersedes the historical four-account audit in `67154881f6`. Sam, Klaid and Jaxson are the only permitted principals, and their browser sign-ins remain user-reported and individually unverified. Landon and his Antigravity route are excluded. Do not inspect, verify, sign into, switch to, use, or revoke his existing sessions. A2 is vacant. Routes without a verified permitted principal are blocked, including anonymous and unassigned routes.
 
 ## Observed access — 2026-12-23 UTC
 
@@ -7,15 +9,15 @@
 | Account / stable role | Browser principal | Manual Gemini research | Gemini API principal/model/route | Drive / Docs / Colab / Cloud | Zero cost, billing and quota | Assigned test / observed result |
 |---|---|---|---|---|---|---|
 | Sam / A1 science primary | **UNKNOWN:** user-reported sign-in only; no accessible principal-bound Google tab | **UNKNOWN:** browser research readiness unobserved; execution **BLOCKED** without signed-in tab and no-charge model proof | **BLOCKED:** no Sam-bound Gemini credential/project metadata | **BLOCKED:** no authorized read-only connector or target for this principal | **BLOCKED:** no exact route/tier proof; **UNKNOWN:** project quota, remaining quota and reset | **BLOCKED:** public two-body derivation not submitted |
-| Landon / A2 blind science reviewer | **UNKNOWN:** browser sign-in user-reported only; **VERIFIED:** separate read-only Antigravity CLI status showed Landon OAuth | **UNKNOWN:** browser research readiness unobserved; execution **BLOCKED** without signed-in tab and no-charge model proof | **BLOCKED:** no Landon-bound Gemini API credential/project metadata; CLI OAuth is Antigravity only | **BLOCKED:** no authorized read-only connector or target for this principal | **VERIFIED:** Antigravity weekly window, 99.26% remaining, reset 2026-12-30 03:39:23 UTC; **BLOCKED:** exact model cost/tier; **UNKNOWN:** Gemini quota/reset | **BLOCKED:** no public blind derivation submitted. Prior generic Antigravity inference is historical, not this test |
+| A2 · Blind science reviewer vacant | Not assigned | **BLOCKED:** no permitted principal assigned | **BLOCKED:** no route assigned | Not applicable | No entitlement assigned | **BLOCKED:** science comparison on hold |
 | Klaid / B1 lore primary | **UNKNOWN:** user-reported sign-in only; no accessible principal-bound Google tab | **UNKNOWN:** browser research readiness unobserved; execution **BLOCKED** without signed-in tab and no-charge model proof | **BLOCKED:** no Klaid-bound Gemini credential/project metadata | **BLOCKED:** no authorized read-only connector or target for this principal | **BLOCKED:** no exact route/tier proof; **UNKNOWN:** project quota, remaining quota and reset | **BLOCKED:** public Basic Lashing research not submitted |
 | Jaxson / B2 blind lore reviewer | **UNKNOWN:** user-reported sign-in only; no accessible principal-bound Google tab | **UNKNOWN:** browser research readiness unobserved; execution **BLOCKED** without signed-in tab and no-charge model proof | **BLOCKED:** no Jaxson-bound Gemini credential/project metadata | **BLOCKED:** no authorized read-only connector or target for this principal | **BLOCKED:** no exact route/tier proof; **UNKNOWN:** project quota, remaining quota and reset | **BLOCKED:** public Basic Lashing independent research not submitted |
 
 ### What was actually checked
 
 - 2026-12-23T04:34:55Z: `o2ctl mcp list` and `mcp://` found no connector, `gcloud`/`rclone` were not on PATH, and the environment had no ADC binding. The audit peer separately found no ADC file. That is a transport/authorization gap, not a finding that any account lacks these services.
-- 2026-12-23 UTC peer audit (`agent://4738`): Firefox present, relay/CDP unavailable and desktop accessibility disabled. No Google browser session was individually inspected. `agy login --status` showed Landon OAuth signed in; `agy usage --json` returned 99.26% remaining in a weekly Antigravity window resetting 2026-12-30 03:39:23 UTC. This is not a Gemini browser or API authorization; Gemini projects, effective limits and reset times remain unverified. No Google/Gemini inference was run.
-- The installed `free-ai-worker` Gemini route configures `gemini-3.5-flash-lite` on the Generative Language endpoint, using one desktop keyring item. No authenticated mapping ties it to any named account, organization, service account, or tier. A separately authorized anonymous Kilo check returned `KILO_ACCESS_OK`, with response model `recursive/flint-v1.1:free` in 2.83 s. Kilo and GitHub metadata are machine-wide evidence, not evidence for any of these four principals.
+- 2026-12-23 UTC peer audit (`agent://4738`): the original Firefox session was not inspectable. The user authorized access only under Sam, Klaid and Jaxson; the secure handoff of the dedicated browser is not verified, and this session did not inspect it. No permitted principal's browser session, Gemini project, limits or billing were independently verified. No Google/Gemini inference was run.
+- Existing adapters and historically tested providers are not evidence for a permitted principal. Earlier Antigravity and anonymous Kilo observations remain in `67154881f6`; neither route is eligible for this research setup.
 
 ### Exact unblockers
 

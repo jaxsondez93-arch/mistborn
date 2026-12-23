@@ -1,5 +1,7 @@
 # AI providers
 
+[Current research authorization](orchestration_strategy.md#current-research-authorization) controls eligibility. Provider facts below are observations, not permission. Landon's Antigravity route and routes without a verified permitted principal, including anonymous routes, are excluded. Claude is not currently authorized on any route.
+
 Snapshot 2026-12-23 UTC. DISCOVERED = identified; AUTHENTICATED = intended principal checked (N/A for anonymous/local); FUNCTIONAL = intended call succeeded; TESTED = known expected result observed; INTEGRATED = callable behind a tested cost/data/quota guard. No Google/FreeAI or blind research inference was sent; the audit peer sent one separate authorized anonymous Kilo health check. Historical results are not current health, latency, quota or billing proof.
 
 | Route | Installation/authentication | Exact configured model and evidence | Status and restriction |
@@ -9,7 +11,7 @@ Snapshot 2026-12-23 UTC. DISCOVERED = identified; AUTHENTICATED = intended princ
 | Kilo Gateway | `~/.local/bin/free-ai-worker kilo`; anonymous, AUTH N/A | `recursive/flint-v1.1:free`; public model catalog shows both prices 0, 262144 context and tools. One peer probe returned `KILO_ACCESS_OK` with response model `recursive/flint-v1.1:free` in 2.83 s. | Current FUNCTIONAL/TESTED for anonymous health only, not role or dispatcher INTEGRATED. [Anonymous access](https://kilo.ai/docs/gateway/authentication) |
 | Free Code (Free.ai, not FreeAI.com) | `~/.local/bin/free-code` → uv package `freeai-code` 0.3.5, `free_code.cli`; historical anonymous | Old explicit `qwen3-8b` gave `FREE_CODE_OK`. Installed default config points to `https://api.free.ai/v1/chat/completions`; effective model and charge status unverified | DISCOVERED; historical FUNCTIONAL/TESTED. Do not run an agent from the private worktree or assume a CLI choice is a free API model. [CLI free pool](https://free.ai/code/cli/), [API pricing model](https://free.ai/api/) |
 | OpenCode | `~/.local/bin/opencode`; no principal checked | Two previous free requests hit the usage limit | DISCOVERED, prior quota failure. No retry/reset or fallback. |
-| Antigravity | `~/.local/bin/agy`; 2026-12-23 peer read-only CLI status verified Landon OAuth sign-in | Actual current model and billing not verified; inference smoke is historical | AUTHENTICATED for the CLI only; not Gemini browser, API or Google resource authorization. Parked. |
+| Antigravity | Installed; historical CLI access evidence in `67154881f6` | No verified eligible route in the current scope | EXCLUDED. Leave Landon's existing sessions untouched. |
 | OpenRouter, Hugging Face, Groq, Cerebras | Relevant exported credential variables absent in this session; no approved keyring binding observed | Current eligible account/model and quota unverified | DISCOVERED only. No inference and no credential search. |
 | GitHub Models/Copilot | `gh` active principal accepted for repo metadata only | Inference entitlement and no-charge project/model unverified | DISCOVERED; GitHub metadata authentication does not authorize model calls. |
 | Colab | No authorized notebook/runtime integration | Free runtime availability and quotas unknown | DISCOVERED only. No runtime started. |
