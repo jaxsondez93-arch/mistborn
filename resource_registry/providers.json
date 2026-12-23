@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "checked_utc_date": "2026-12-23",
+  "hosted_inference_calls_this_audit": 0,
+  "dispatch_status": "not_integrated",
+  "routes": {
+    "gemini": {"model": "gemini-3.5-flash-lite", "auth_type": "desktop-keyring", "principal_verified": false, "free_eligibility": "exact_project_unverified", "functional": "historical_known_answer", "quota_remaining": null, "live_allowed": false},
+    "freeai-com": {"model": "auto/coding:free", "auth_type": "desktop-keyring", "principal_verified": false, "free_eligibility": "alias_documented_account_unverified", "actual_upstream": null, "functional": "historical_known_answer", "quota_remaining": null, "live_allowed": false},
+    "kilo-anonymous": {"model": "recursive/flint-v1.1:free", "auth_type": "anonymous", "free_eligibility": "official_public_catalog_zero_prompt_and_completion_price", "functional": "historical_known_answer_and_current_metadata_only", "published_limit": {"requests": 200, "window_s": 3600, "scope": "anonymous-IP"}, "quota_remaining": null, "live_allowed": false},
+    "free-code": {"historical_model": "qwen3-8b", "auth_type": "historical_anonymous", "free_eligibility": "exact_route_unverified", "functional": "historical_known_answer", "quota_remaining": null, "live_allowed": false},
+    "opencode": {"functional": "historical_quota_error", "quota_remaining": null, "live_allowed": false},
+    "antigravity": {"functional": "historical_generic_smoke", "free_eligibility": "unverified", "quota_remaining": null, "live_allowed": false},
+    "openrouter": {"functional": "unverified", "quota_remaining": null, "live_allowed": false},
+    "hugging-face": {"functional": "unverified", "quota_remaining": null, "live_allowed": false},
+    "groq": {"functional": "unverified", "quota_remaining": null, "live_allowed": false},
+    "cerebras": {"functional": "unverified", "quota_remaining": null, "live_allowed": false},
+    "github-models-copilot": {"functional": "metadata_only_not_inference", "quota_remaining": null, "live_allowed": false},
+    "colab": {"functional": "no_authorized_runtime", "quota_remaining": null, "live_allowed": false},
+    "ollama": {"functional": "loopback_catalog_only", "local_inference_started": false, "live_allowed": false},
+    "lm-studio": {"functional": "loopback_unreachable", "local_inference_started": false, "live_allowed": false},
+    "godot-local-worker": {"historical_model": "qwen2.5-coder:3b", "functional": "historical_review_and_qa", "local_inference_started": false, "live_allowed": false}
+  }
+}

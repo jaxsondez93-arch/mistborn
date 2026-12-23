@@ -1,0 +1,6 @@
+# Capability evidence
+
+- Implementation and integration: captain works in the private local Git repository. Independent reviewer may only see private code via a verified isolated local route, at most one heavy local job at a time. A model answer is advisory; local tests are authoritative.
+- Physics verification: native Jolt fixed-anchor/coin/50 kg gates, summed first-tick Push, and the synchronized A–D ledger are reproducible. Direct state and estimated contact impulses have distinct evidence classes. Supported two-coin force has an established dt dependence; pile penetration failed the original gates.
+- Public known-answer fixture: `godot --headless --fixed-fps 240 --path game --script "$PWD/tools/verify_public_impulse.gd"`. Observed final velocities +2.5/-1.5 m/s, conserved signed momentum +0.5 kg·m/s, kinetic energy change +8.25 J, native solver pass. This tests the local API, not any hosted derivation or model independence.
+- Hosted reasoning/review and tools: Kilo and FreeAI catalogs document tool support, not a successful review by the current model. Prior generic smokes prove only that text was returned. Gemini/FreeAI concurrent demonstrated overlap, model attribution, derivation quality, and verifier comparison remain untested. The exact pair was gated, not silently substituted.
