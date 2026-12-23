@@ -1,23 +1,25 @@
 extends Node3D
 
+const Push := preload("res://allomancy/push.gd")
+const BlockTrial := preload("res://levels/block_trial.gd")
 const DURATION := 4.0
-const STRENGTH := 824040.0 * 0.005
-const DELTA := 1.0
-const EPSILON := 0.1
+const COIN_MASS := 0.005
 const REFERENCE_PEAK := 2.0
 const PEAK_TOLERANCE := 0.04
 const DEFAULT_LIMIT := 8.0
 const MIN_LIMIT := 0.1
 const MAX_LIMIT := 100.0
+const MIN_FORCE_CAP := 100.0
+const MAX_FORCE_CAP := 2500.0
 const COIN_FLOOR_HEIGHT := 0.025
 const COIN_AIR_HEIGHT := 0.65
-const FADE_START := 0.75
 const CONTACT_RECOVERY_S := 0.05
 const SETTLE_S := 0.15
 
-enum Setup { ANCHOR, AIR, FLOOR, WALL }
-const SETUP_NAMES := ["Fixed anchor", "Loose coin · airborne", "Loose coin · on floor", "Loose coin · against wall"]
-const SETUP_KEYS := ["anchor", "air", "floor", "wall"]
+enum Setup { ANCHOR, AIR, FLOOR, WALL, BLOCK }
+const SETUP_NAMES := ["Fixed anchor", "Loose coin · airborne", "Loose coin · on floor",
+	"Loose coin · against wall", "50 kg metal block"]
+const SETUP_KEYS := ["anchor", "air", "floor", "wall", "block"]
 
 @onready var player: RigidBody3D = $Player
 @onready var anchor: StaticBody3D = $Coin
@@ -25,6 +27,9 @@ const SETUP_KEYS := ["anchor", "air", "floor", "wall"]
 @onready var floor_body: StaticBody3D = $Floor
 @onready var wall: StaticBody3D = $Wall
 @onready var wall_shape: CollisionShape3D = $Wall/WallShape
+@onready var block: RigidBody3D = $Block
+@onready var block_shape: CollisionShape3D = $Block/BlockShape
+@onready var camera: Camera3D = $Camera
 @onready var anchor_shape: CollisionShape3D = $Coin/CoinShape
 @onready var loose_shape: CollisionShape3D = $LooseCoin/CoinShape
 @onready var graph = %Graph
@@ -36,6 +41,8 @@ const SETUP_KEYS := ["anchor", "air", "floor", "wall"]
 @onready var mode_label: Label = %Mode
 @onready var limit_toggle: CheckButton = %Limiter
 @onready var limit_input: SpinBox = %SpeedLimit
+@onready var force_controls: HBoxContainer = %ForceControls
+@onready var force_cap_input: SpinBox = %ForceCap
 @onready var restart_button: Button = %Restart
 @onready var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -47,6 +54,8 @@ var _initial_force := 0.0
 var _initial_applied := 0.0
 var _peak_upward_speed := 0.0
 var _run_limit := 0.0
+var _run_cap := 0.0
+var _block_trial := BlockTrial.new()
 var _contact := false
 var _done := false
 var _restart := false
@@ -78,11 +87,13 @@ var _last_force := Vector3.ZERO
 
 
 func _ready() -> void:
-	$Camera.look_at(Vector3(1.45, 1.0, 0.0), Vector3.UP)
 	limit_input.min_value = MIN_LIMIT
 	limit_input.max_value = MAX_LIMIT
 	limit_input.step = 0.1
 	limit_input.value = DEFAULT_LIMIT
+	force_cap_input.min_value = MIN_FORCE_CAP
+	force_cap_input.max_value = MAX_FORCE_CAP
+	force_cap_input.value = Push.DEFAULT_FORCE_CAP
 	for name_text in SETUP_NAMES:
 		setup_input.add_item(name_text)
 	for arg in OS.get_cmdline_user_args():
@@ -102,10 +113,18 @@ func _ready() -> void:
 				return
 			limit_input.value = float(value)
 			limit_toggle.button_pressed = true
+		elif arg.begins_with("--force-cap="):
+			var value := arg.trim_prefix("--force-cap=")
+			if not value.is_valid_float() or not is_finite(float(value)) \
+					or float(value) < MIN_FORCE_CAP or float(value) > MAX_FORCE_CAP:
+				_fail("Expected --force-cap=100..2500 N")
+				return
+			force_cap_input.value = float(value)
+			limit_toggle.button_pressed = true
 		elif arg.begins_with("--setup="):
 			var selection := SETUP_KEYS.find(arg.trim_prefix("--setup="))
 			if selection < 0:
-				_fail("Expected --setup=anchor, air, floor, or wall")
+				_fail("Expected --setup=" + ", ".join(SETUP_KEYS))
 				return
 			setup_input.select(selection)
 		elif arg.begins_with("--csv="):
@@ -122,17 +141,22 @@ func _ready() -> void:
 func _request_restart() -> void:
 	if limit_input.editable:
 		limit_input.apply()
+	if force_cap_input.editable:
+		force_cap_input.apply()
 	_restart = true
 
 
 func _update_controls() -> void:
 	var loose_selected := setup_input.selected != Setup.ANCHOR
+	var limited := loose_selected or limit_toggle.button_pressed
 	setup_input.disabled = not _done
 	restart_button.disabled = not _done
 	limit_toggle.visible = not loose_selected
 	limit_toggle.disabled = not _done
 	loose_limit_label.visible = loose_selected
-	limit_input.editable = _done and (loose_selected or limit_toggle.button_pressed)
+	limit_input.editable = _done and limited
+	force_controls.visible = limited
+	force_cap_input.editable = _done and limited
 
 
 func _fail(message: String) -> void:
@@ -144,14 +168,17 @@ func _fail(message: String) -> void:
 
 func _begin() -> void:
 	_tick = 0
-	_steps = roundi(DURATION * Engine.physics_ticks_per_second)
 	_peak = -INF
 	_low = INF
 	_peak_upward_speed = 0.0
 	_setup = setup_input.selected as Setup
-	var has_loose := _setup != Setup.ANCHOR
-	_run_limit = limit_input.value if has_loose or limit_toggle.button_pressed else 0.0
-	_settle_ticks = ceili(SETTLE_S * Engine.physics_ticks_per_second) if _setup == Setup.FLOOR else 0
+	var block_run := _setup == Setup.BLOCK
+	var duration := BlockTrial.DURATION if block_run else DURATION
+	var has_loose := _setup in [Setup.AIR, Setup.FLOOR, Setup.WALL]
+	_steps = roundi(duration * Engine.physics_ticks_per_second)
+	_run_limit = limit_input.value if _setup != Setup.ANCHOR or limit_toggle.button_pressed else 0.0
+	_run_cap = force_cap_input.value if _run_limit > 0.0 else 0.0
+	_settle_ticks = ceili(SETTLE_S * Engine.physics_ticks_per_second) if _setup == Setup.FLOOR or block_run else 0
 	_first_support_time = -1.0
 	_floor_reference = 0.0
 	_floor_full_force = false
@@ -175,28 +202,41 @@ func _begin() -> void:
 	_coin_clearance = (loose_shape.shape as CylinderShape3D).radius if wall_run else COIN_FLOOR_HEIGHT
 	wall.visible = wall_run
 	wall_shape.disabled = not wall_run
-	anchor.visible = not has_loose
-	anchor_shape.disabled = has_loose
+	anchor.visible = _setup == Setup.ANCHOR
+	anchor_shape.disabled = not anchor.visible
 	loose_coin.visible = has_loose
 	loose_shape.disabled = not has_loose
-	for body: RigidBody3D in [player, loose_coin]:
+	block.visible = block_run
+	block_shape.disabled = not block_run
+	for body: RigidBody3D in [player, loose_coin, block]:
 		body.freeze = true
-		body.axis_lock_linear_x = not wall_run
-		body.axis_lock_linear_y = wall_run
+	player.axis_lock_linear_x = not (wall_run or block_run)
+	player.axis_lock_linear_y = wall_run or block_run
+	loose_coin.axis_lock_linear_x = not wall_run
+	loose_coin.axis_lock_linear_y = wall_run
 	player.position = Vector3(-1.95, 1.0, 0.0) if wall_run else Vector3.UP
+	if block_run:
+		player.position = BlockTrial.PLAYER_START
+		block.position = BlockTrial.BLOCK_START
+		_block_trial.reset()
 	var coin_y := COIN_AIR_HEIGHT if _setup == Setup.AIR else COIN_FLOOR_HEIGHT
 	loose_coin.position = Vector3(-1.15, 1.0, 0.0) if wall_run else Vector3(0.0, coin_y, 0.0)
 	player.freeze = _settle_ticks > 0
 	loose_coin.freeze = not has_loose
-	for body: RigidBody3D in [player, loose_coin]:
+	block.freeze = not block_run
+	for body: RigidBody3D in [player, loose_coin, block]:
 		body.linear_velocity = Vector3.ZERO
 		body.reset_physics_interpolation()
-	graph.reset_trace(_steps, DURATION, REFERENCE_PEAK if _setup == Setup.ANCHOR else NAN)
-	coin_readout.visible = has_loose
-	coin_readout.text = "Coin height —   Speed —"
+	camera.position = Vector3(3.2, 3.3, 8.5) if block_run else Vector3(4.0, 3.1, 7.2)
+	camera.size = 7.0 if block_run else 5.7
+	camera.look_at(Vector3(0.8, 0.7, 0.0) if block_run else Vector3(1.45, 1.0, 0.0), Vector3.UP)
+	camera.reset_physics_interpolation()
+	graph.reset_trace(_steps, duration, REFERENCE_PEAK if _setup == Setup.ANCHOR else NAN)
+	coin_readout.visible = has_loose or block_run
+	coin_readout.text = "Block travel —" if block_run else "Coin height —   Speed —"
 	var mode := "uncapped Push" if _run_limit == 0.0 else "Push limit %.1f m/s" % _run_limit
 	mode_label.text = "%s · %d Hz · %s" % [SETUP_NAMES[_setup], Engine.physics_ticks_per_second, mode]
-	result.text = "Settling coin…" if _settle_ticks > 0 else \
+	result.text = "Settling target…" if _settle_ticks > 0 else \
 		("Reference apex: 2.00 m" if _run_limit == 0.0 else "Limit applies to Push, not gravity.")
 	_update_controls()
 	if not _csv_path.is_empty():
@@ -204,7 +244,10 @@ func _begin() -> void:
 		if _csv == null:
 			_fail("Cannot open CSV: " + _csv_path)
 			return
-		if wall_run:
+		if block_run:
+			_csv.store_csv_line(PackedStringArray(["time_s", "player_travel_m", "player_recoil_m_s",
+				"block_travel_m", "block_speed_m_s", "block_height_m", "raw_force_n", "applied_force_n", "block_on_floor"]))
+		elif wall_run:
 			_csv.store_csv_line(PackedStringArray(["time_s", "player_wall_distance_m", "recoil_speed_m_s",
 				"recoil_force_n", "coin_wall_distance_m", "coin_speed_away_from_wall_m_s", "coin_on_wall"]))
 		else:
@@ -227,8 +270,7 @@ func _bounded_push(raw: Vector3, coin_velocity: Vector3, on_support: bool, time:
 	var direction := raw.normalized()
 	var along := (player.linear_velocity - coin_velocity).dot(direction)
 	var magnitude := raw.length()
-	var u := clampf((along / _run_limit - FADE_START) / (1.0 - FADE_START), 0.0, 1.0)
-	var faded := magnitude * (1.0 - u) * (1.0 - u) * (1.0 + 2.0 * u)
+	var faded := minf(magnitude, _run_cap) * Push.fade(along, _run_limit)
 	var supported := on_support and direction.dot(_axis) > 0.0 and coin_velocity.dot(_axis) < 0.01
 	if supported and _first_support_time > 0.0 and _recovery_force.dot(direction) >= 0.0:
 		var progress := clampf((time - _first_support_time) / CONTACT_RECOVERY_S, 0.0, 1.0)
@@ -238,8 +280,7 @@ func _bounded_push(raw: Vector3, coin_velocity: Vector3, on_support: bool, time:
 	var coin_mobile := _setup != Setup.ANCHOR and not supported
 	var inverse_sum := 1.0 / player.mass + (1.0 / loose_coin.mass if coin_mobile else 0.0)
 	var gravity_drift := 0.0 if coin_mobile else -direction.y * gravity * dt
-	var available_speed := maxf(0.0, _run_limit - along - maxf(0.0, gravity_drift))
-	var applied := minf(faded, available_speed / (inverse_sum * dt))
+	var applied := minf(faded, Push.force_budget(along, _run_limit, gravity_drift, inverse_sum, dt))
 	return raw if applied == magnitude else direction * applied
 
 
@@ -248,14 +289,17 @@ func _physics_process(dt: float) -> void:
 		_begin()
 	if _done:
 		return
-	var has_loose := _setup != Setup.ANCHOR
-	var on_support := has_loose and _coin_touches_support()
 	if _settle_ticks > 0:
 		_settle_ticks -= 1
 		if _settle_ticks > 0:
 			return
 		player.freeze = false
 		result.text = "Limit applies to Push, not gravity."
+	if _setup == Setup.BLOCK:
+		_tick_block(dt)
+		return
+	var has_loose := _setup != Setup.ANCHOR
+	var on_support := has_loose and _coin_touches_support()
 	var y := _distance_from_support(player.position)
 	var velocity := player.linear_velocity.dot(_axis)
 	var time := float(_tick) / Engine.physics_ticks_per_second
@@ -283,8 +327,7 @@ func _physics_process(dt: float) -> void:
 	_peak_upward_speed = maxf(_peak_upward_speed, velocity)
 	_contact = _contact or player.get_contact_count() != 0
 	var d := target_position - player.position
-	var r := d.length()
-	var raw := -STRENGTH * d / (maxf(r, EPSILON) * pow(r + DELTA, 2))
+	var raw := Push.on_player(d, COIN_MASS)
 	var applied := _bounded_push(raw, coin_velocity, on_support, time, dt)
 	var axial_force := applied.dot(_axis)
 	if _tick == 0:
@@ -294,7 +337,7 @@ func _physics_process(dt: float) -> void:
 		_initial_coin_velocity = coin_speed
 		_initial_coin_position = coin_distance
 		if _setup == Setup.FLOOR:
-			_set_floor_reference(coin_distance, r)
+			_set_floor_reference(coin_distance, d.length())
 	if _setup == Setup.WALL and _first_support_time >= 0.0:
 		var after_hit := time - _first_support_time
 		if after_hit == 0.0:
@@ -324,23 +367,55 @@ func _physics_process(dt: float) -> void:
 	_tick += 1
 
 
+func _tick_block(dt: float) -> void:
+	var running := _tick < _steps
+	_block_trial.tick(player, block, floor_body, gravity, _run_limit, _run_cap, dt, running)
+	if not _benchmark:
+		graph.append_height(_block_trial.player_distance, _block_trial.block_distance)
+		readout.text = "You %.2f m away · %.2f m/s" % [_block_trial.player_distance, -player.linear_velocity.x]
+		coin_readout.text = "Block %.2f m · %.2f m/s · %s" % [
+			_block_trial.block_distance, block.linear_velocity.x, "On floor" if _block_trial.on_floor else "Free"]
+	if _csv != null:
+		_csv.store_csv_line(PackedStringArray([str(float(_tick) / Engine.physics_ticks_per_second),
+			str(_block_trial.player_distance), str(-player.linear_velocity.x), str(_block_trial.block_distance),
+			str(block.linear_velocity.x), str(block.position.y), str(_block_trial.raw_force),
+			str(_block_trial.applied_force) if running else "", str(_block_trial.on_floor)]))
+	if running:
+		_tick += 1
+		return
+	var data := _block_trial.results(player, block, _run_cap)
+	_complete_run()
+	result.text = "%s · You %.2f m · Block %.2f m" % [
+		"PASS" if data["pass"] else "CHECK", data["player_travel_m"], data["block_travel_m"]]
+	if _benchmark:
+		data.merge({"hz": Engine.physics_ticks_per_second, "steps": _tick, "speed_limit_m_s": _run_limit})
+		print("HEAVY_BLOCK " + JSON.stringify(data))
+		get_tree().quit(0 if data["pass"] else 1)
+
+
 func _set_floor_reference(coin_height: float, separation: float) -> void:
-	var strength_per_mass := STRENGTH / player.mass
-	_floor_reference = coin_height + strength_per_mass / (gravity * (separation + DELTA)) - DELTA
-	var equilibrium := sqrt(strength_per_mass / gravity) - DELTA
+	var strength_per_mass := Push.K * COIN_MASS / player.mass
+	var delta := Push.DELTA
+	_floor_reference = coin_height + strength_per_mass / (gravity * (separation + delta)) - delta
+	var equilibrium := sqrt(strength_per_mass / gravity) - delta
 	var peak_speed_sq := 2.0 * (gravity * (separation - equilibrium)
-		+ strength_per_mass * (1.0 / (separation + DELTA) - 1.0 / (equilibrium + DELTA)))
-	_floor_full_force = sqrt(maxf(0.0, peak_speed_sq)) <= FADE_START * _run_limit
+		+ strength_per_mass * (1.0 / (separation + delta) - 1.0 / (equilibrium + delta)))
+	_floor_full_force = sqrt(maxf(0.0, peak_speed_sq)) <= Push.FADE_START * _run_limit and _run_cap >= _initial_force
 
 
-func _finish(recoil_speed: float) -> void:
+func _complete_run() -> void:
 	_done = true
 	player.freeze = true
 	loose_coin.freeze = true
+	block.freeze = true
 	if _csv != null:
 		_csv.close()
 		_csv = null
 	_update_controls()
+
+
+func _finish(recoil_speed: float) -> void:
+	_complete_run()
 	if _setup == Setup.WALL:
 		_finish_wall(recoil_speed)
 		return
