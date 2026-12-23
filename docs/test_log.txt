@@ -1,0 +1,12 @@
+Stage 1 baseline: audited the original simulate.py before editing; the copied simulator and tests are unchanged. From reference/: python3 -B -m unittest -v test_simulate. Result: Ran 12 tests; OK.
+
+Fixed-anchor probe with the plan's delta, epsilon, masses and strength set only in the test process. Player started at rest with a center-of-mass floor at 0.25 m; coin was bolted at 0 m. Initial force 1030.05 N; equilibrium 1.44948974 m. Over four seconds:
+  Hz   sampled apex (m)  maximum absolute energy residual (J)
+  120  1.99999392        1.185e-07
+  240  1.99999572        6.825e-09
+  480  1.99999996        4.086e-10
+No impacts; the minimum sampled height was 1 m at each rate.
+
+Separate stock contact check: floor scenario, mass ratio 0.01, pull ratio -2, restitution 0, duration 3 s. Maximum absolute energy residual at 0.004/0.002/0.001 s: 8.188e-05 / 1.244e-05 / 7.424e-07 J. Both supported bodies were in liftoff at 3 s for these three steps. This does not establish convergence across restitution or resting thresholds.
+
+Next gate: expose the calibration as runnable reference parameters, add momentum logging, and test loose-coin forces and work for a cap before opening the Godot fixed-anchor room.

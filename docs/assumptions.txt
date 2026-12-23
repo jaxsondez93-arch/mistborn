@@ -1,0 +1,7 @@
+The baseline is a vertical, frictionless pair model. Target and player forces are equal and opposite; floor reactions and fixed bolts are external. The stock simulator uses delta=0.25 m and epsilon=0.05 m. The project calibration is delta=1 m and epsilon=0.1 m at 70 kg player mass, 0.005 kg metal mass, 9.81 m/s^2, k=824040 m^3/s^2 and burn=1.
+
+The first benchmark is uncapped, with a bolted coin at y=0 and the player center at y=1 m. Expected initial upward force: 1030.05 N. Expected equilibrium: 1.44948974 m. Expected apex: 2 m. Any cap enabled during this benchmark must leave its force unchanged.
+
+The stock resting-release calculation assumes epsilon <= delta. Supporting larger epsilon requires accounting for a force peak inside the soft core, where the current release-window formula does not apply. The reference CSV logs energy and impact work; it does not log explicit momentum columns.
+
+No gameplay cap has been selected. A shared 1030.05 N ceiling still gives a free 5 g coin about 206000 m/s^2; do not treat the fixed-anchor benchmark as a loose-coin stability check. Evaluate a cap with tested mass ranges before tuning the level. If capped, replace the uncapped potential-drop bookkeeping with pair work F_target dot (v_target - v_player) integrated over time, keeping both forces equal and opposite.

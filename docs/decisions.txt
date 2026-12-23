@@ -1,0 +1,7 @@
+Scope: one private Godot 4 grey-box block. A player must cross it using Steelpush and Ironpull anchors and land under control. Pewter then Tin are optional; no story, multiplayer, large city, custom art, or release.
+
+This repository is local with no remote. Do not publish or share assets, source, or logs through external AI services without permission. Obtain the rights holder's permission before changing the release scope.
+
+Reference baseline: copied the existing vertical simulator and its tests from mistborn-steelpush-proof without changes. Keep that checkout intact because the Cosmere viewer imports it. Keep the browser prototype separate from this project's release gate.
+
+Order: establish the calibrated Python reference and contact convergence first. Then build just the fixed-anchor room in Godot 4 with Jolt, GDScript, a locked-rotation RigidBody3D and a 120 Hz physics tick. Add coins and multiple anchors after that room agrees with Python.
