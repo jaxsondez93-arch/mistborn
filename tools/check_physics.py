@@ -18,8 +18,8 @@ BLOCK_DURATION = 3.75
 DEFAULT_CAP = 1200
 PREFIX = {'anchor': 'FIXED_ANCHOR', 'air': 'LOOSE_COIN', 'floor': 'LOOSE_COIN',
           'wall': 'WALL_COIN', 'block': 'HEAVY_BLOCK', 'two': 'COIN_GROUP',
-          'pile': 'COIN_GROUP', 'stress': 'COIN_GROUP'}
-GROUP_COUNTS = {'two': 2, 'pile': 5, 'stress': 20}
+          'pile': 'COIN_GROUP', 'stress': 'COIN_GROUP', 'stress-contained': 'COIN_GROUP'}
+GROUP_COUNTS = {'two': 2, 'pile': 5, 'stress': 20, 'stress-contained': 20}
 
 
 class RegressionError(RuntimeError):

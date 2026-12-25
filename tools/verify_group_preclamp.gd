@@ -27,6 +27,8 @@ func _verify() -> void:
 	player.position = Vector3.UP
 	player.linear_velocity = Vector3.ZERO
 	var identities := trial.bodies.duplicate()
+	for body in identities:
+		body.freeze = false
 	identities[0].position = Vector3(0.25, 1.0, 0.0)
 	identities[1].position = Vector3(0.50, 1.0, 0.0)
 	var nominal_mass := 70.0 * 0.005 / 70.005
@@ -88,4 +90,62 @@ func _verify() -> void:
 			print("gap=%s stored_gap=%s reverse=%s parity=%s order=%s max_error=%s N s" % [
 				str(gap), str(stored_gap), reversed, parity, order_ok, str(row_error)])
 	print("Group parity max component error %s N s" % str(max_error))
+	trial.deactivate()
+	trial.activate(scene, coin, block, 10, false)
+	identities = trial.bodies.duplicate()
+	for i in range(identities.size()):
+		identities[i].freeze = false
+		identities[i].mass = 1.0
+		identities[i].position = Vector3(0.25, 1.0, 0.0)
+		identities[i].linear_velocity = Vector3.ZERO
+	# 10 equal links must each get 1/10 of the shared 100 N cap.
+	for pulling in [false, true]:
+		for reversed in [false, true]:
+			trial.bodies.assign(identities)
+			if reversed:
+				trial.bodies.reverse()
+			trial.tick(player, floor_body, 0, 0.0, 0.0, 8.0, 100.0, DT, true, pulling)
+			var expected_force := Vector3.RIGHT * (10.0 if pulling else -10.0)
+			for f in trial._forces:
+				passed = passed and f.distance_to(expected_force) < 0.0001
+	trial.tick(player, floor_body, 0, 0.0, 0.0, 8.0, 100.0, DT, true, true, identities[0])
+	for i in range(trial.bodies.size()):
+		var expected_force := Vector3.RIGHT * 100.0 if trial.bodies[i] == identities[0] else Vector3.ZERO
+		passed = passed and trial._forces[i].distance_to(expected_force) < 0.0001
+	print("Ten-link cap, reverse order, Pull sign, and target isolation: ", passed)
+	trial.deactivate()
+	trial.activate(scene, coin, block, 2, false)
+	player.linear_velocity = Vector3.ZERO
+	for i in range(2):
+		trial.bodies[i].mass = 0.005
+		trial.bodies[i].position = Vector3(0.25 + 0.25 * i, 1.0, 0.0)
+		trial.bodies[i].linear_velocity = Vector3.ZERO
+	# Preserve the same poses across a hard fixed/free switch. Only a free
+	# target contributes inverse mass to its own limiter.
+	for pulling in [false, true]:
+		for fixed in [true, false, true, false]:
+			for body in trial.bodies:
+				body.freeze = fixed
+			trial.tick(player, floor_body, 0, 0.0, 0.0, 8.0, 100.0, DT, true, pulling)
+			var total_impulse := (trial._forces[0] + trial._forces[1]).length() * DT
+			var expected_impulse := 100.0 * DT if fixed else 16.0 / (1.0 / 0.005 + 2.0 / player.mass)
+			passed = passed and absf(total_impulse - expected_impulse) < TAU
+	print("Two fixed anchors and repeated fixed/free limiter switches: ", passed)
+	# Same-side anchors produce opposed impulses when one pushes and one pulls.
+	# Their net recoil cancels, but each spends half the shared force budget.
+	identities = trial.bodies.duplicate()
+	for reversed in [false, true]:
+		trial.bodies.assign(identities)
+		if reversed:
+			trial.bodies.reverse()
+		var push_target: RigidBody3D = identities[0]
+		var pull_target: RigidBody3D = identities[1]
+		push_target.freeze = true
+		pull_target.freeze = true
+		trial.tick(player, floor_body, 0, 0.0, 0.0, 8.0, 100.0, DT, true, false, push_target, pull_target)
+		var push_force := trial._forces[trial.bodies.find(push_target)]
+		var pull_force := trial._forces[trial.bodies.find(pull_target)]
+		passed = passed and push_force.distance_to(Vector3.LEFT * 50.0) < 0.0001
+		passed = passed and pull_force.distance_to(Vector3.RIGHT * 50.0) < 0.0001
+	print("Simultaneous opposite links share the cap independent of order: ", passed)
 	quit(0 if passed else 1)

@@ -311,9 +311,11 @@ class Event(NamedTuple):
 
 def trajectory(player, target, *, strength, duration, dt, gravity=G,
                restitution=0.0, switch=None, rest_speed=REST_SPEED, on_event=None,
-               law=REFERENCE_LAW, speed_limit=None):
-    """Yield samples and events. A speed limit selects the bounded gameplay model."""
+               law=REFERENCE_LAW, speed_limit=None, bounded_force=None):
+    """Yield samples and events. bounded_force takes separation, strength, law, relative velocity."""
     limited = speed_limit is not None
+    if not limited and bounded_force is not None:
+        raise ValueError('an alternate force requires the held-force integrator and a speed limit')
     if limited and (not isfinite(speed_limit) or speed_limit <= 0.0):
         raise ValueError('speed limit must be finite and positive')
     breaks = (-law.epsilon, 0.0, law.epsilon)
@@ -377,8 +379,10 @@ def trajectory(player, target, *, strength, duration, dt, gravity=G,
                     substep = min(substep, force_fraction / rate)
                 if limited:
                     progress = max(0.0, 1 - (recovery_until - (step_end - remaining)) / CONTACT_RECOVERY_S)
+                    raw = (force(d, strength, law) if bounded_force is None else
+                           bounded_force(d, strength, law, target.v - player.v))
                     paths, kick, lifted = limited_flight(player, target, inv_player, inv_target, gravity,
-                                                        force(d, strength, law), substep, speed_limit,
+                                                        raw, substep, speed_limit,
                                                         recovery_force, progress)
                     drift = kick
                     if lifted is not None:
@@ -430,7 +434,9 @@ def trajectory(player, target, *, strength, duration, dt, gravity=G,
                             # If an inelastic impact stops the body, decide
                             # whether it lifts on the next accepted interval.
                             stopped_relative_v = -player.v if index else target.v
-                            at_rest = _fade(force(d, strength, law), stopped_relative_v, speed_limit)
+                            raw = (force(d, strength, law) if bounded_force is None else
+                                   bounded_force(d, strength, law, stopped_relative_v))
+                            at_rest = _fade(raw, stopped_relative_v, speed_limit)
                             supports = outgoing == 0 or (at_rest if index else -at_rest) <= body.mass * gravity
                         else:
                             supports = window is None or not window.contains(d)

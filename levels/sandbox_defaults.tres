@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="SandboxConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/levels/sandbox_config.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")
+max_force_n = 1200.0
+softening_m = 0.25
+fade_range_m = 24.0
+max_range_m = 30.0
+hover_damping = 0.85
+target_cone_deg = 35.0
+target_hysteresis = 0.15
+flare_multiplier = 1.75
+flare_resistance_scale = 0.5
+max_reserve = 100.0
+sight_drain = 0.0
+burn_drain = 8.0
+flare_drain_multiplier = 3.0
+vial_cooldown_s = 2.0
+walk_speed_m_s = 5.0
+sprint_speed_m_s = 8.0
+walk_accel_m_s2 = 20.0
+air_accel_m_s2 = 8.0
+jump_speed_m_s = 5.5
+jump_cost = 12.0
+sprint_cost_per_s = 8.0
+safe_landing_m_s = 5.0
+fatal_landing_m_s = 12.0
+stamina_recovery_per_s = 20.0

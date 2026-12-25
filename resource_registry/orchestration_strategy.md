@@ -13,6 +13,18 @@ Claude can only be considered on Sam's own separately verified, authorized zero-
 3. No live demonstration is scheduled. The historical Gemini + FreeAI proposal was not executed and does not authorize an unbound credential, automatic model selection, substitution, or partial launch.
 4. Permanent dispatcher comes after the provider/identity gate. A fail-closed design pins provider/model/action, enforces a curated public fixture list, keeps local private work on the isolated socket, stores only metadata/results of verification and observed Retry-After, and keeps provider limits separate from local counts. No automatic broadcasts, rotating quota identities, paid fallback, or concurrent local model loads. This registry is evidence, not a claim the dispatcher is already implemented or tested.
 5. Record independent results against the known-answer native run; don't count overlapping providers as two independent models unless actual upstream evidence distinguishes them. Prefer an explicit blocked verdict over guessing eligibility.
+6. Before a substantial decision, record the governing equations, the relevant primary source and, where useful, the upstream implementation, tests, issues and license. Distinguish comparison material from evidence for the production model. Check independent derivations locally; run the relevant production path separately. Preserve disagreements and failed checks. For each resource used or blocked, log UTC, source or provider, principal or N/A, exact model/library or unknown, tested capability and evidence status, charge/quota limits or unknown, and task fit. A catalog listing is discovery, not activation.
+
+## Mechanics research provenance
+
+Recorded 2026-12-23 UTC from the read-only research handoff. Public documents, no external inference or private inputs; principal, inference quota and billing are N/A.
+
+| Source | Evidence and task fit | Limits |
+|---|---|---|
+| Erin Catto, [Sequential Impulses (GDC 2006)](https://box2d.org/files/ErinCatto_SequentialImpulses_GDC2006.pdf) and [Modeling and Solving Constraints (GDC 2009)](https://box2d.org/files/ErinCatto_ModelingAndSolvingConstraints_GDC2009.pdf) | Primary presentations on constraint Jacobians and accumulated impulses; references for checking shared-body recoil and contact constraints. | Not a specification of our gameplay fade, preclamp or acceptance criteria. |
+| Jolt Physics, [EstimateCollisionResponse.cpp](https://github.com/jrouwe/JoltPhysics/blob/master/Jolt/Physics/Collision/EstimateCollisionResponse.cpp), [MIT license](https://github.com/jrouwe/JoltPhysics/blob/master/LICENSE) | Handoff inspected the iterative contact/friction response and inverse mass/inertia terms. Implementation comparison only. | Moving `master` link; exact revision unrecorded. Upstream tests and issues not checked for this question. Not proof of the Godot build's behavior or of the right gameplay preclamp. |
+
+The preclamped Python reference and the Godot candidate-generation path disagree on the threshold fixture. Neither the papers nor the upstream implementation resolves that design decision. Preserve both results and the existing simulator baselines.
 
 ## Stable research pair roles
 
