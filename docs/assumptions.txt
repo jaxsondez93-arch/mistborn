@@ -1,5 +1,13 @@
 The baseline is a vertical, frictionless pair model. Target and player forces are equal and opposite; floor reactions and fixed bolts are external. The stock simulator uses delta=0.25 m and epsilon=0.05 m. The project calibration is delta=1 m and epsilon=0.1 m at 70 kg player mass, 0.005 kg metal mass, 9.81 m/s^2, k=824040 m^3/s^2 and burn=1.
 
+Allomantic force is a phenomenological game rule, not derived from real physics. Its effects are simulated with classical mechanics. Mass and friction are effective physical parameters; target resistance is a design parameter. Effects not listed as modeled are outside the current scope, not assumed to be nonexistent.
+
+In live Godot group play, modal_impact.gd tracks a reduced-order estimate of impact vibration energy, internal heat, and radiated vibration packets. It uses heuristic contact-impulse budgets and configured modal rates. The modal estimates feed the observer/world-step signal path, but do not feed back into rigid-body forces, velocities, or material temperatures. They are not a thermodynamic material or heat-transfer simulation.
+
+Sandbox flare resistance handling is not a confirmed design choice. With the default flare resistance scale of 0.5, code scales resistance only inside the inclusive interval 0.5–0.8. The resulting response has sharp, discontinuous edges and is nonmonotonic across the lower edge. The existing sandbox mechanics check covers resistance values 0.6 and 1.0, not either boundary. Treat the tier edges and their side effects as unconfirmed.
+
+Sandbox hover assist is velocity damping only: its vertical force goal is max(0, m g - c v_y), with no target height or height-error term. It adjusts two anchored-link weights to meet that vertical force goal while reducing horizontal resultant when feasible. The existing check tests force balance and infeasible fallback, not holding a chosen height. A target-height hold is outside the current implementation.
+
 The first benchmark is uncapped, with a bolted coin at y=0 and the player center at y=1 m. Expected initial upward force: 1030.05 N. Expected equilibrium: 1.44948974 m. Expected apex: 2 m. Any cap enabled during this benchmark must leave its force unchanged.
 
 The uncapped reference uses the analytical potential and resolves support release on either side of the force peak, including a peak inside the soft core when epsilon > delta.

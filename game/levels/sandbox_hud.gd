@@ -1,8 +1,15 @@
 extends RefCounted
 
-const BAR_WIDTH := 190.0
-const BAR_HEIGHT := 12.0
-const PAD := 12.0
+const TUTORIAL := [
+	"MOVE\nLeft stick or D-pad. Hold LB to sprint.\nKeyboard: WASD and Shift.\n\nA / Enter: next",
+	"JUMP AND AIM\nA or RB jumps. Right stick moves the camera.\nKeyboard: E and arrow keys.\n\nA / Enter: next",
+	"PUSH AND PULL\nX toggles Push. Y toggles Pull.\nKeyboard: Space and F. Blue lines point to metal.\n\nA / Enter: next",
+	"LIFT OFF\nJump beside a floor anchor and hold RT to Push.\nLT Pulls. Try both near suitable anchors to hover.\n\nA / Enter: next",
+	"START PLAYING\nFollow the gold markers: run, jump, land, then hit a crate with metal.\nB / R resets. Start / H opens the guide. F2 reports an issue.\n\nA / Enter: play",
+]
+const BAR_WIDTH := 64.0
+const BAR_HEIGHT := 8.0
+const PAD := 8.0
 const PANEL_COLOR := Color(0.025, 0.035, 0.055, 0.82)
 const TEXT_COLOR := Color(0.91, 0.94, 0.98, 1.0)
 const MUTED_COLOR := Color(0.68, 0.74, 0.82, 1.0)
@@ -15,22 +22,28 @@ var _iron_bar: ProgressBar
 var _status: Label
 var _target: Label
 var _recording: Label
+var _focus_marker: Label
+var _forecast: Array[Label] = []
 
 
 func attach(parent: Control) -> void:
 	if _root != null and is_instance_valid(_root):
 		_root.queue_free()
+		_focus_marker.queue_free()
+		for marker in _forecast:
+			marker.queue_free()
+		_forecast.clear()
 	_root = PanelContainer.new()
 	_root.name = "SandboxHUD"
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_root.position = Vector2(PAD, PAD)
-	_root.custom_minimum_size = Vector2(232.0, 0.0)
+	_root.custom_minimum_size = Vector2(126.0, 0.0)
 	_root.add_theme_stylebox_override("panel", _panel_style())
 	parent.add_child(_root)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
+	column.add_theme_constant_override("separation", 2)
 	_root.add_child(column)
 	_hp_bar = _make_bar(column, "HP")
 	_stamina_bar = _make_bar(column, "STAMINA")
@@ -47,6 +60,9 @@ func attach(parent: Control) -> void:
 	_recording = Label.new()
 	_recording.add_theme_color_override("font_color", Color(1.0, 0.38, 0.31))
 	column.add_child(_recording)
+	_focus_marker = _make_marker(parent, "◇", Color(1.0, 0.88, 0.53))
+	for opacity in [0.8, 0.5]:
+		_forecast.append(_make_marker(parent, "◇", Color(0.88, 0.77, 1.0, opacity)))
 
 
 func update(snapshot: Dictionary) -> void:
@@ -58,26 +74,66 @@ func update(snapshot: Dictionary) -> void:
 	_set_bar(_steel_bar, "STEEL", float(snapshot.get("steel", 0.0)), reserve_max)
 	_set_bar(_iron_bar, "IRON", float(snapshot.get("iron", 0.0)), reserve_max)
 	_target.text = "Target: %s" % str(snapshot.get("target_label", "—"))
-	_status.text = "%s · %s\n%.1f m/s · %.1f N · %.2f g (burn)" % [
-		str(snapshot.get("burn_label", "Idle")),
-		"Reserve limit: %.0f" % reserve_max,
-		float(snapshot.get("velocity_m_s", 0.0)),
-		float(snapshot.get("force_n", 0.0)),
-		float(snapshot.get("g", 9.81)),
-	]
+	_status.text = str(snapshot.get("burn_label", "Idle"))
 	_recording.text = "● RECORDING" if bool(snapshot.get("recording", false)) else ""
+	_recording.visible = not _recording.text.is_empty()
+
+
+func _make_marker(parent: Control, glyph: String, color: Color) -> Label:
+	var label := Label.new()
+	label.text = glyph
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.08))
+	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_font_size_override("font_size", 22)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.hide()
+	parent.add_child(label)
+	return label
+
+
+func _project_marker(label: Label, camera: Camera3D, point: Vector3) -> void:
+	if camera.is_position_behind(point):
+		label.hide()
+		return
+	var screen := camera.unproject_position(point)
+	var bounds := camera.get_viewport().get_visible_rect().grow(-12.0)
+	label.visible = bounds.has_point(screen)
+	if label.visible:
+		label.position = screen - label.get_minimum_size() * 0.5
+
+
+func show_focus(camera: Camera3D, target: RigidBody3D, forecast_body: RigidBody3D) -> void:
+	if target == null:
+		_focus_marker.hide()
+	else:
+		_project_marker(_focus_marker, camera, target.global_position)
+	for index in _forecast.size():
+		if forecast_body == null:
+			_forecast[index].hide()
+		else:
+			var seconds := 0.16 * (index + 1)
+			_project_marker(_forecast[index], camera,
+				forecast_body.global_position + forecast_body.linear_velocity * seconds)
 
 
 static func guide_text() -> String:
-	return "CONTROLS\n\n" + \
-		"H or F1 — open this guide. Start / Back — guide on a controller.\n" + \
-		"WASD, left stick, or D-pad — move. Shift / LB — sprint.\n" + \
-		"E / A / RB — jump. Space / X — push; F / Y — pull. Push and pull toggle independently.\n" + \
-		"RT — hover push; LT — hover pull. Triggers are momentary and may be held together.\n" + \
-		"Arrows / right stick — orbit and zoom; Q / R3 — reset camera.\n" + \
-		"R / B — reset the sandbox. C / left-stick click — flare. F5 — reload tuning.\n" + \
-		"V — drink vial (keyboard). Combos: sprint + jump; jump + burn; both burns for hover near anchors.\n\n" + \
-		"Bars show HP, movement stamina, and independent metal reserves. Flare: 1.75× force, 3× reserve use. The N and g readouts are commanded burn force and acceleration relative to configured gravity, not contact or injury measurements."
+	return "QUICK START · Try each step in the arena\n\n" + \
+		"1. MOVE — Left stick / D-pad / WASD. Hold LB / Shift to sprint.\n" + \
+		"2. JUMP — A / RB / E. Try jumping while sprinting.\n" + \
+		"3. AIM — Right stick / arrows move the camera. Aim at a loose coin.\n" + \
+		"    Blue lines show metal; the gold diamond marks your main target.\n" + \
+		"4. PUSH — Tap X / Space once to shove the coin, then again to stop.\n" + \
+		"5. PULL — Tap Y / F once to draw metal in, then again to stop.\n" + \
+		"6. LIFT — Aim down at a floor anchor. Jump, then hold RT to push off.\n" + \
+		"    LT pulls while held. Try both triggers near suitable anchors to hover.\n" + \
+		"7. RESET — B / R restarts the sandbox and respawns you.\n\n" + \
+		"MORE BUTTONS\n" + \
+		"Start / Back / H / F1: open or close this guide. R3 / Q: reset camera.\n" + \
+		"F2: type and send a playtest report using the keyboard.\n" + \
+		"L3 / C: toggle flare (more force, faster metal use). V: refill metal.\n" + \
+		"G: briefly slow time; purple marks project motion. F5: reload tuning.\n\n" + \
+		"Watch your HP, sprint stamina, and separate Steel and Iron bars."
 
 
 func _make_bar(parent: VBoxContainer, label_text: String) -> ProgressBar:
@@ -93,7 +149,8 @@ func _make_bar(parent: VBoxContainer, label_text: String) -> ProgressBar:
 	row.add_theme_constant_override("separation", 8)
 	var label := Label.new()
 	label.text = label_text
-	label.custom_minimum_size.x = 62.0
+	label.add_theme_font_size_override("font_size", 12)
+	label.custom_minimum_size.x = 52.0
 	label.add_theme_color_override("font_color", TEXT_COLOR)
 	row.add_child(label)
 	row.add_child(bar)
@@ -105,8 +162,7 @@ func _set_bar(bar: ProgressBar, title: String, value: float, maximum: float) -> 
 	var safe_max := maxf(maximum, 0.0)
 	bar.max_value = safe_max if safe_max > 0.0 else 1.0
 	bar.value = clampf(value, 0.0, safe_max)
-	var label := bar.get_parent().get_child(0) as Label
-	label.text = "%s  %.0f/%.0f" % [title, clampf(value, 0.0, safe_max), safe_max]
+	bar.tooltip_text = "%s  %.0f/%.0f" % [title, bar.value, safe_max]
 
 
 func _panel_style() -> StyleBoxFlat:

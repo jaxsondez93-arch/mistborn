@@ -7,6 +7,7 @@ class_name SandboxConfig
 @export var max_range_m: float = 30.0
 @export var hover_damping: float = 85.0
 @export var target_cone_deg: float = 35.0
+@export_range(0.0, 15.0, 0.5) var target_retention_deg: float = 4.0
 @export var target_hysteresis: float = 0.15
 @export var flare_multiplier: float = 1.75
 @export var flare_resistance_scale: float = 0.5

@@ -28,6 +28,12 @@ func _initialize() -> void:
 			or Force.target_index(Vector3.ZERO, Vector3.FORWARD, points, 0, Tuning, 0) != 1:
 		_fail("Target lock hysteresis or exclude filter")
 		return
+	var rim := PackedVector3Array([Vector3.FORWARD.rotated(Vector3.UP,
+		deg_to_rad(Tuning.target_cone_deg + Tuning.target_retention_deg * 0.5))])
+	if Force.target_index(Vector3.ZERO, Vector3.FORWARD, rim, -1, Tuning) != -1 \
+			or Force.target_index(Vector3.ZERO, Vector3.FORWARD, rim, 0, Tuning) != 0:
+		_fail("Retain an existing lock at the rim without acquiring a new one")
+		return
 	var reserve := Reserves.new()
 	reserve.reset(Tuning)
 	if reserve.tick(1.0, true, false, true, Tuning) != Vector2i(1, 0) \

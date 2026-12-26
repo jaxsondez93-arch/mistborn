@@ -31,6 +31,7 @@ static func target_index(origin: Vector3, aim: Vector3, points: PackedVector3Arr
 		config: Resource, exclude: int = -1) -> int:
 	var direction := aim.normalized()
 	var cone := cos(deg_to_rad(config.target_cone_deg))
+	var retained_cone := cos(deg_to_rad(minf(180.0, config.target_cone_deg + config.target_retention_deg)))
 	var best := -1
 	var best_score := -INF
 	for i in points.size():
@@ -41,7 +42,7 @@ static func target_index(origin: Vector3, aim: Vector3, points: PackedVector3Arr
 		if distance <= 0.001 or distance >= config.max_range_m:
 			continue
 		var alignment := direction.dot(delta / distance)
-		if alignment < cone:
+		if alignment < (retained_cone if i == previous else cone):
 			continue
 		var score := alignment - 0.25 * distance / float(config.max_range_m)
 		if i == previous:

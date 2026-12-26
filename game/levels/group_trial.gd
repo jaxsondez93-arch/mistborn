@@ -15,6 +15,12 @@ var sandbox_resistance := PackedFloat32Array()
 var sandbox_anchored := PackedByteArray()
 var _modes: Array = []
 var _ring_contact := PackedByteArray()
+const PermanentMagnet := preload("res://allomancy/permanent_magnet.gd")
+const MAGNET_POSITION := Vector3(0.52, 0.55, 0.13)
+const MAGNET_RADIUS := 0.30
+const MAGNET_MOMENT := Vector3(50, 0, 0)
+const STEEL_POLARIZABILITY := 40000.0
+var magnet_enabled := false
 var live_pgs := false
 var _warm_links := {}
 var _previous_snapshot: Dictionary = {}
@@ -57,8 +63,14 @@ var _first_player_impulse := Vector3.ZERO
 var _first_force_error := 0.0
 var _min_floor_gap := INF
 var _worst_floor_sample: Dictionary = {}
+var _min_floor_gap_over_floor := INF
+var _worst_floor_sample_over_floor: Dictionary = {}
+var _left_floor_events: Array[Dictionary] = []
+var _departed_this_cycle := PackedByteArray()
+var _active_cycle := 0
 var _min_pair_gap := 0.0
 var _max_tail_speed := 0.0
+var _max_tail_speed_over_floor := 0.0
 var _peak_free_along := 0.0
 var _fewest_landed := 0
 var _count_coins := 0
@@ -116,8 +128,14 @@ func activate(parent: Node, coin: RigidBody3D, block: RigidBody3D, coin_count: i
 	_fewest_landed = bodies.size()
 	_min_floor_gap = INF
 	_worst_floor_sample.clear()
+	_min_floor_gap_over_floor = INF
+	_worst_floor_sample_over_floor.clear()
+	_left_floor_events.clear()
+	_departed_this_cycle.resize(bodies.size())
+	_departed_this_cycle.fill(0)
 	_min_pair_gap = 0.0
 	_max_tail_speed = 0.0
+	_max_tail_speed_over_floor = 0.0
 	_peak_free_along = 0.0
 	peak_speed = 0.0
 	_last_frame_usec = 0
@@ -125,6 +143,9 @@ func activate(parent: Node, coin: RigidBody3D, block: RigidBody3D, coin_count: i
 
 
 func reset_cycle(player: RigidBody3D, cycle: int, stress_layout := false) -> void:
+	_active_cycle = cycle
+	_departed_this_cycle.resize(bodies.size())
+	_departed_this_cycle.fill(0)
 	player.freeze = true
 	player.position = PILE_PLAYER_START if not stress_layout and _count_coins == PILE_START.size() else Vector3.UP
 	player.freeze = false
@@ -217,8 +238,8 @@ func tick(player: RigidBody3D, floor_body: StaticBody3D, step: int, time: float,
 		"receiver": receiver, "kick_work_j": 0.0, "vibration_energy_j": 0.0}
 	var gravity_step := Vector3.UP * gravity * dt
 	var floor_y := 0.0
+	var floor_shape := floor_body.get_node("FloorShape") as CollisionShape3D
 	if live_pgs:
-		var floor_shape := floor_body.get_node("FloorShape") as CollisionShape3D
 		floor_y = floor_shape.global_position.y + (floor_shape.shape as BoxShape3D).size.y * 0.5
 	highest = 0.0
 	if step == 0:
@@ -232,6 +253,38 @@ func tick(player: RigidBody3D, floor_body: StaticBody3D, step: int, time: float,
 		var pos := body.position
 		var velocity := body.linear_velocity
 		var gap := floor_plane_gap(_shapes[i], floor_y) if live_pgs else pos.y - _sizes[i].y
+		var footprint_over_floor := footprint_overlaps_floor(_shapes[i], floor_shape)
+		if footprint_over_floor:
+			if gap < _min_floor_gap_over_floor:
+				_min_floor_gap_over_floor = gap
+				var contact_rows: Array = []
+				var contact_state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+				if contact_state != null:
+					for contact_index in range(contact_state.get_contact_count()):
+						var collider := contact_state.get_contact_collider_object(contact_index)
+						contact_rows.append({"collider": str(collider.name) if collider != null else "<none>",
+							"impulse_ns": contact_state.get_contact_impulse(contact_index),
+							"position_m": contact_state.get_contact_local_position(contact_index),
+							"normal": contact_state.get_contact_local_normal(contact_index)})
+				_worst_floor_sample_over_floor = {"target": String(body.name), "step": step,
+					"time_s": time, "position_m": [pos.x, pos.y, pos.z],
+					"velocity_m_s": [velocity.x, velocity.y, velocity.z],
+					"floor_plane_gap_m": gap, "solver_floor_contact": floor_body in body.get_colliding_bodies(),
+					"solver_player_contact": player in body.get_colliding_bodies(),
+					"contacts": contact_rows}
+			if time >= DURATION - TAIL_S:
+				_max_tail_speed_over_floor = maxf(_max_tail_speed_over_floor, velocity.length())
+		elif _departed_this_cycle[i] == 0:
+			_departed_this_cycle[i] = 1
+			var recorded := false
+			for event in _left_floor_events:
+				if event.target == String(body.name):
+					recorded = true
+					break
+			if not recorded:
+				_left_floor_events.append({"cycle": _active_cycle, "target": String(body.name),
+					"time_s": time, "position_m": [pos.x, pos.y, pos.z],
+					"velocity_m_s": [velocity.x, velocity.y, velocity.z], "speed_m_s": velocity.length()})
 		var touching := body.get_contact_count() > 0
 		var floor_contact := touching and floor_body in body.get_colliding_bodies()
 		var on_floor := floor_contact and (live_pgs or gap <= 0.02)
@@ -309,11 +362,16 @@ func tick(player: RigidBody3D, floor_body: StaticBody3D, step: int, time: float,
 	if live_pgs:
 		var audit := _audit_room(player, gravity, dt)
 		_tick_pgs(player, floor_body, gravity_step, limit, cap, dt, burning, pulling, selected, opposite, actions)
+		if magnet_enabled and bodies.size() > 1 and not bodies[1].freeze:
+			_apply_magnet(bodies[1], dt, actions)
 		laws.bubble = moving_bubble
 		reading = WorldStep.step(world, actions, laws, dt)
 		world = reading.next_world
 		var ledger: Dictionary = reading.energy_impulse_ledger
 		ledger.merge(audit)
+		if actions.has("magnet_transfer"):
+			ledger.mechanical_transfers.append(actions.magnet_transfer)
+			ledger["magnet_transfer"] = actions.magnet_transfer
 		_previous_transfers = ledger.mechanical_transfers.duplicate()
 		return
 	# Each active link gets the same scale, including the recoil from all links.
@@ -376,6 +434,17 @@ func _audit_room(player: RigidBody3D, gravity: float, dt: float) -> Dictionary:
 		ledger.observed_interval_transfers = _previous_transfers
 	_previous_snapshot = state
 	return ledger
+
+
+func _apply_magnet(body: RigidBody3D, dt: float, actions: Dictionary) -> void:
+	var force := PermanentMagnet.force(body.global_position - MAGNET_POSITION,
+		MAGNET_MOMENT, STEEL_POLARIZABILITY, MAGNET_RADIUS)
+	var impulse := force * dt
+	actions["magnet_transfer"] = {"domain": "fixed permanent magnet", "contract": "conservative",
+		"source": "prescribed impulse; isolated fixed-pose kick work estimate; field energy excluded",
+		"work_j": impulse.dot(body.linear_velocity + impulse / (2.0 * body.mass)),
+		"impulse_ns": impulse, "angular_impulse_nms": body.global_position.cross(impulse)}
+	body.apply_central_impulse(impulse)
 
 
 ## Floor normals predict coupling for the link limiter. Only actuator impulses
@@ -538,21 +607,57 @@ func finish_cycle() -> void:
 
 func report(limit: float) -> Dictionary:
 	var residual := (_first_player_impulse + _first_coin_sum).length()
-	var passes := _fewest_landed == bodies.size() and _min_floor_gap >= -0.02 \
-		and _min_pair_gap >= -0.023 and _max_tail_speed < 0.12
+	var passes := _fewest_landed == bodies.size() and _min_floor_gap_over_floor >= -0.02 \
+		and _min_pair_gap >= -0.023 and _max_tail_speed_over_floor < 0.12
 	if _count_coins == TWO_START.size():
 		passes = passes and _first_target_impulses.size() == 2 and _first_target_impulses.min() > 0.0 \
 			and residual < 0.0001 and _first_force_error < 0.00001 and _peak_free_along <= limit + 0.06
 	_frame_usec.sort()
 	return {
-		"pass": passes, "targets": bodies.size(), "min_landed": _fewest_landed,
+		"pass": passes, "targets": bodies.size(), "coins": _count_coins,
+		"blocks": bodies.size() - _count_coins, "min_landed": _fewest_landed,
 		"peak_speed_m_s": peak_speed, "peak_free_along_m_s": _peak_free_along,
 		"min_floor_plane_gap_m" if live_pgs else "min_floor_gap_m": _min_floor_gap,
+		"min_floor_gap_over_floor_m": _min_floor_gap_over_floor,
+		"worst_floor_sample_over_floor": _worst_floor_sample_over_floor,
+		"left_floor_count": _left_floor_events.size(), "left_floor_events": _left_floor_events,
 		"min_pair_gap_m": _min_pair_gap,
 		"worst_floor_sample": _worst_floor_sample,
-		"tail_speed_m_s": _max_tail_speed, "pair_residual_ns": residual,
+		"tail_speed_m_s": _max_tail_speed, "tail_speed_over_floor_m_s": _max_tail_speed_over_floor,
+		"pair_residual_ns": residual,
 		"first_target_impulses_ns": _first_target_impulses, "first_force_error_ns": _first_force_error,
 		"first_coin_sum_ns": [_first_coin_sum.x, _first_coin_sum.y, _first_coin_sum.z],
 		"first_player_impulse_ns": [_first_player_impulse.x, _first_player_impulse.y, _first_player_impulse.z],
 		"tick_p95_ms": _frame_usec[floori(0.95 * (_frame_usec.size() - 1))] / 1000.0,
 	}
+
+
+## AABB footprint test against the finite floor top. Upright coins use the
+## exact circle-to-rectangle distance; boxes and tilted shapes use projected
+## support extents, which conservatively retain edge overlaps.
+static func footprint_overlaps_floor(collider: CollisionShape3D, floor_collider: CollisionShape3D) -> bool:
+	if not floor_collider.shape is BoxShape3D:
+		return true
+	var floor_box := floor_collider.shape as BoxShape3D
+	var floor_half := floor_box.size * 0.5
+	var center := collider.global_position - floor_collider.global_position
+	if collider.shape is CylinderShape3D:
+		var cylinder := collider.shape as CylinderShape3D
+		var basis := collider.global_basis
+		if absf(basis.y.dot(Vector3.UP)) > 0.999:
+			var dx := maxf(absf(center.x) - floor_half.x, 0.0)
+			var dz := maxf(absf(center.z) - floor_half.z, 0.0)
+			return dx * dx + dz * dz <= cylinder.radius * cylinder.radius
+		var half_height := cylinder.height * 0.5
+		var extent_x := cylinder.radius * sqrt(basis.x.x * basis.x.x + basis.z.x * basis.z.x) \
+			+ half_height * absf(basis.y.x)
+		var extent_z := cylinder.radius * sqrt(basis.x.z * basis.x.z + basis.z.z * basis.z.z) \
+			+ half_height * absf(basis.y.z)
+		return absf(center.x) <= floor_half.x + extent_x and absf(center.z) <= floor_half.z + extent_z
+	if collider.shape is BoxShape3D:
+		var half := (collider.shape as BoxShape3D).size * 0.5
+		var basis := collider.global_basis
+		var extent_x := absf(basis.x.x) * half.x + absf(basis.y.x) * half.y + absf(basis.z.x) * half.z
+		var extent_z := absf(basis.x.z) * half.x + absf(basis.y.z) * half.y + absf(basis.z.z) * half.z
+		return absf(center.x) <= floor_half.x + extent_x and absf(center.z) <= floor_half.z + extent_z
+	return true

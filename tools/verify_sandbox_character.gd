@@ -26,8 +26,37 @@ func _ticks(count: int) -> void:
 func _run() -> void:
 	change_scene_to_file("res://levels/fixed_anchor.tscn")
 	await scene_changed
-	await _ticks(100)
+	await process_frame
 	var scene = current_scene
+	if not scene._sandbox_help.visible or scene._tutorial_complete or scene.get_node("Hud/Panel").visible:
+		_fail("Startup must show the tutorial without the legacy HUD")
+		return
+	for page in range(5):
+		if scene._tutorial_page != page:
+			_fail("Tutorial must advance one page per press")
+			return
+		_pad(scene, JOY_BUTTON_A)
+	if not scene._tutorial_complete or scene._sandbox_help.visible:
+		_fail("Final tutorial page must return to the arena")
+		return
+	_tap(KEY_F2)
+	await process_frame
+	if not scene._sandbox_feedback.visible:
+		_fail("F2 must open playtest feedback")
+		return
+	scene._feedback_message.text = "   "
+	scene._feedback_message.text_submitted.emit("   ")
+	if scene._feedback_status.text != "Type a report before sending.":
+		_fail("Blank feedback should be rejected")
+		return
+	if OS.has_environment("MISTBORN_TEST_FEEDBACK"):
+		scene._feedback_message.text = "Regression: metal moved the crate."
+		scene._feedback_message.text_submitted.emit(scene._feedback_message.text)
+		if not scene._feedback_message.text.is_empty():
+			_fail("A successful report must clear the input")
+			return
+	scene._sandbox_feedback.hide()
+	await _ticks(100)
 	if not root.has_focus() or not scene._sandbox_grounded or scene._sandbox_avatar.get_child_count() == 0:
 		_fail("Expected a focused graphical scene and a grounded humanoid")
 		return
@@ -74,6 +103,22 @@ func _run() -> void:
 	if scene._sandbox_vitals.hp != 100.0 or scene._sandbox_vitals.stamina != 100.0 or scene.player.freeze:
 		_fail("Controller B must respawn the character with full vitals")
 		return
+	for step in range(3):
+		var marker: Vector3 = scene._route_marker.position
+		scene.player.global_position = Vector3(marker.x, 1.0, marker.z)
+		scene._sandbox_grounded = step != 1
+		if step == 1:
+			scene._sandbox_grounded = true
+			scene._tick_sandbox_route()
+			if scene._route_step != 1:
+				_fail("Walking through the jump gate must not count")
+				return
+			scene._sandbox_grounded = false
+		scene._tick_sandbox_route()
+		if scene._route_step != step + 1:
+			_fail("Course did not advance to the next objective")
+			return
+	scene.player.global_position = Vector3.UP
 	var crate: RigidBody3D = scene._sandbox_props[0]
 	var metal: RigidBody3D = scene._group_trial.bodies[scene._group_trial._count_coins + 1]
 	crate.global_position = Vector3(-5.5, 0.35, -2.5)
@@ -85,7 +130,10 @@ func _run() -> void:
 	if crate in scene._group_trial.bodies or crate.global_position.x <= -5.45:
 		_fail("Moving metal must move a nonmetal crate through contact without making it an Allomantic target")
 		return
-	print("Character: grounded sprint, jump, controller burns/help, fall, respawn and nonmetal contact PASS")
+	if scene._route_step != 4 or scene._route_marker.visible:
+		_fail("A metal hit must finish the course")
+		return
+	print("Character: sprint, jump, controller burns/help, respawn, nonmetal contact and course PASS")
 	quit()
 
 func _fail(message: String) -> void:

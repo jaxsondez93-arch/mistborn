@@ -92,10 +92,29 @@ var _contact := false
 var _done := false
 var _restart := false
 var _benchmark := false
+var _stress_diagnostic := false
+var _stress_gravity_only := false
+var _stress_window: Array[Dictionary] = []
+var _stress_window_reported := false
+var _stress_previous_j := Vector3.ZERO
+var _stress_last_nonzero_j := Vector3.ZERO
+var _stress_last_nonzero_time := -1.0
+var _stress_allomantic_target_impulse_sum := Vector3.ZERO
+var _stress_contact_impulse_sum := Vector3.ZERO
+var _stress_previous_velocity := Vector3.ZERO
+var _stress_previous_floor_only := false
+var _stress_slide_bucket := -1
+var _stress_diagnostic_target_index := 14
 var _csv_path := ""
 var _csv: FileAccess
 var _sandbox_log: FileAccess
 var _sandbox_round := 0
+var _sandbox_previous_velocity: Dictionary = {}
+var _sandbox_previous_sample_s := 0.0
+const ROUTE_POINTS := [Vector3(-3.0, 0.0, -1.0), Vector3(-3.0, 0.0, -4.0), Vector3(0.0, 0.0, -5.0)]
+var _route_step := 0
+var _route_marker: Label3D
+var _sandbox_previous_fps := -1
 var _open_sandbox := false
 var _sandbox_burn := 0
 var _sandbox_effective_burn := 0
@@ -122,8 +141,20 @@ var _sandbox_last_down_speed := 0.0
 var _sandbox_jump := false
 var _sandbox_pad := -1
 var _sandbox_help: AcceptDialog
+var _tutorial_page := 0
+var _tutorial_complete := false
+var _sandbox_feedback: ConfirmationDialog
+var _feedback_message: LineEdit
+var _feedback_status: Label
 var _sandbox_camera_yaw := 0.0
 var _sandbox_camera_size := 7.0
+const ATIUM_SCALE := 0.45
+const ATIUM_DURATION_MS := 1100
+const ATIUM_COOLDOWN_MS := 4000
+var _atium_until_ms := 0
+var _atium_ready_ms := 0
+var _atium_previous_scale := 1.0
+var _sandbox_time_s := 0.0
 const SANDBOX_LOG_LIMIT := 64 * 1024 * 1024
 var _setup := Setup.ANCHOR
 var _settle_ticks := 0
@@ -172,6 +203,18 @@ func _ready() -> void:
 			_benchmark_pull = true
 		elif arg == "--exclude-player-target-contact":
 			_exclude_player_target_contact = true
+		elif arg == "--stress-diagnostic":
+			_stress_diagnostic = true
+		elif arg == "--gravity-contacts-only":
+			_stress_diagnostic = true
+			_stress_gravity_only = true
+		elif arg.begins_with("--stress-diagnostic-target="):
+			var value := arg.trim_prefix("--stress-diagnostic-target=")
+			if not value.is_valid_int() or int(value) < 1 or int(value) > 16:
+				_fail("Expected --stress-diagnostic-target=1..16")
+				return
+			_stress_diagnostic_target_index = int(value) - 1
+			_stress_diagnostic = true
 		elif arg == "--single-group-target":
 			_group_coin_override = 1
 		elif arg.begins_with("--contained-coins="):
@@ -239,6 +282,9 @@ func _ready() -> void:
 	if _exclude_player_target_contact and (not _benchmark or setup_input.selected < Setup.TWO):
 		_fail("--exclude-player-target-contact requires a group benchmark")
 		return
+	if _stress_diagnostic and (not _benchmark or setup_input.selected != Setup.STRESS):
+		_fail("Stress diagnostics require the 16-coin stress benchmark")
+		return
 	if _group_cycles > 1 and (not _benchmark or setup_input.selected < Setup.STRESS or not _csv_path.is_empty()):
 		_fail("Repeated cycles require a stress benchmark without --csv")
 		return
@@ -248,7 +294,14 @@ func _ready() -> void:
 			return
 		if setup_input.selected < Setup.TWO or setup_input.selected == Setup.STRESS_CONTAINED:
 			setup_input.select(Setup.PILE)
-		graph.hide()
+		$Hud/Panel.hide()
+		_sandbox_previous_fps = Engine.max_fps
+		Engine.max_fps = mini(60, Engine.max_fps) if Engine.max_fps > 0 else 60
+		_route_marker = Label3D.new()
+		_route_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_route_marker.modulate = Color(1.0, 0.87, 0.45)
+		_route_marker.font_size = 42
+		add_child(_route_marker)
 		_reload_sandbox_config()
 		if _sandbox_config == null:
 			_fail("Open sandbox requires a valid config.")
@@ -289,6 +342,9 @@ func _ready() -> void:
 		_add_sandbox_props()
 		add_child(_sandbox_help)
 		_sandbox_help.window_input.connect(_sandbox_help_input)
+		_sandbox_help.confirmed.connect(_advance_sandbox_tutorial)
+		_setup_sandbox_feedback()
+		_show_sandbox_tutorial.call_deferred()
 	restart_button.pressed.connect(_request_restart)
 	restart_button.tooltip_text = "Group trials: Space/A Push all; left mouse Push nearest; right mouse Pull nearest. Reset: R/B."
 	Input.joy_connection_changed.connect(_joy_connection_changed)
@@ -303,9 +359,12 @@ func _input(event: InputEvent) -> void:
 			_sandbox_pad = event.device
 		if event is InputEventJoypadButton and event.pressed:
 			_sandbox_pad = event.device
+			if not _tutorial_complete and _sandbox_help.visible:
+				_sandbox_help_input(event)
+				return
 			if event.button_index in [JOY_BUTTON_START, JOY_BUTTON_BACK]:
 				_toggle_sandbox_help()
-			elif not _sandbox_help.visible:
+			elif not _sandbox_help.visible and not _sandbox_feedback.visible:
 				match event.button_index:
 					JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER: _sandbox_jump = true
 					JOY_BUTTON_B: _restart = true
@@ -317,6 +376,8 @@ func _input(event: InputEvent) -> void:
 						camera.size = _sandbox_camera_size
 					_: return
 			get_viewport().set_input_as_handled()
+		elif event is InputEventKey:
+			_sandbox_keyboard_input(event)
 		return
 	if event is InputEventJoypadButton and not _benchmark:
 		if event.button_index == JOY_BUTTON_A:
@@ -386,36 +447,49 @@ func _start_manual(button: int, joypad := -1) -> void:
 	get_viewport().gui_release_focus()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if _benchmark:
+func _sandbox_keyboard_input(event: InputEventKey) -> void:
+	if not event.pressed or event.echo:
 		return
-	if _open_sandbox:
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.physical_keycode in [KEY_H, KEY_F1]:
-				_toggle_sandbox_help()
-				get_viewport().set_input_as_handled()
-				return
-			if _sandbox_help.visible:
-				return
-			match event.physical_keycode:
-				KEY_SPACE: _sandbox_burn ^= 1
-				KEY_F: _sandbox_burn ^= 2
-				KEY_C: _sandbox_flare = not _sandbox_flare
-				KEY_V: _sandbox_reserves.refill(_sandbox_config)
-				KEY_Q:
-					_sandbox_camera_yaw = 0.0
-					camera.size = _sandbox_camera_size
-				KEY_F5: _reload_sandbox_config()
-				KEY_E: _sandbox_jump = true
-				KEY_R: _restart = true
-				KEY_F6: _group_trial.laws.carrier_mix = 1.0 - _group_trial.laws.carrier_mix
-				_: return
-			get_viewport().set_input_as_handled()
+	if _sandbox_feedback.visible or not _tutorial_complete:
+		return
+	if event.physical_keycode == KEY_F2:
+		_open_sandbox_feedback()
+		get_viewport().set_input_as_handled()
+		return
+	if event.physical_keycode in [KEY_H, KEY_F1]:
+		_toggle_sandbox_help()
+		get_viewport().set_input_as_handled()
+		return
+	if _sandbox_help.visible:
+		return
+	match event.physical_keycode:
+		KEY_SPACE: _sandbox_burn ^= 1
+		KEY_F: _sandbox_burn ^= 2
+		KEY_C: _sandbox_flare = not _sandbox_flare
+		KEY_V: _sandbox_reserves.refill(_sandbox_config)
+		KEY_G: _start_atium()
+		KEY_Q:
+			_sandbox_camera_yaw = 0.0
+			camera.size = _sandbox_camera_size
+		KEY_F5: _reload_sandbox_config()
+		KEY_E: _sandbox_jump = true
+		KEY_R: _restart = true
+		KEY_F6: _group_trial.laws.carrier_mix = 1.0 - _group_trial.laws.carrier_mix
+		_: return
+	get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _benchmark or _open_sandbox:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
 		_reset_manual()
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F6:
 		_group_trial.laws.carrier_mix = 1.0 - _group_trial.laws.carrier_mix
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F7 \
+			and setup_input.selected >= Setup.TWO:
+		_group_trial.magnet_enabled = not _group_trial.magnet_enabled
+		_request_restart()
 	elif _done or _manual_waiting:
 		var button := 0
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE:
@@ -430,6 +504,29 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+func _start_atium() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _atium_ready_ms or _sandbox_vitals.hp <= 0.0:
+		return
+	_atium_until_ms = now + ATIUM_DURATION_MS
+	_atium_ready_ms = now + ATIUM_COOLDOWN_MS
+	_atium_previous_scale = Engine.time_scale
+	Engine.time_scale = _atium_previous_scale * ATIUM_SCALE
+
+
+func _stop_atium() -> void:
+	if _atium_until_ms == 0:
+		return
+	Engine.time_scale = _atium_previous_scale
+	_atium_until_ms = 0
+
+
+func _exit_tree() -> void:
+	_stop_atium()
+	if _sandbox_previous_fps >= 0:
+		Engine.max_fps = _sandbox_previous_fps
 
 
 func _reload_sandbox_config() -> void:
@@ -457,7 +554,103 @@ func _sandbox_tuning() -> Dictionary:
 	return values
 
 
+func _setup_sandbox_feedback() -> void:
+	_sandbox_feedback = ConfirmationDialog.new()
+	_sandbox_feedback.title = "Report a playtest issue"
+	_sandbox_feedback.ok_button_text = "Send report"
+	_sandbox_feedback.dialog_hide_on_ok = false
+	var fields := VBoxContainer.new()
+	var instructions := Label.new()
+	instructions.text = "What did you try, and what went wrong?\nReports are saved on this PC for review. Don't include personal info."
+	fields.add_child(instructions)
+	_feedback_message = LineEdit.new()
+	_feedback_message.max_length = 500
+	_feedback_message.placeholder_text = "Example: Pull stopped after I jumped near the tower."
+	fields.add_child(_feedback_message)
+	_feedback_status = Label.new()
+	fields.add_child(_feedback_status)
+	_sandbox_feedback.add_child(fields)
+	add_child(_sandbox_feedback)
+	_sandbox_feedback.confirmed.connect(_submit_sandbox_feedback)
+	_feedback_message.text_submitted.connect(func(_text: String): _submit_sandbox_feedback())
+
+
+func _open_sandbox_feedback() -> void:
+	_sandbox_help.hide()
+	_sandbox_burn = 0
+	_sandbox_jump = false
+	_feedback_status.text = ""
+	_sandbox_feedback.popup_centered()
+	_feedback_message.grab_focus()
+
+
+func _submit_sandbox_feedback() -> void:
+	var message := _feedback_message.text.strip_edges()
+	if message.is_empty():
+		_feedback_status.text = "Type a report before sending."
+		return
+	var path := "user://playtest-feedback.jsonl"
+	var mode := FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE
+	var log := FileAccess.open(path, mode)
+	if log == null:
+		_feedback_status.text = "Couldn't save. Your report is still here."
+		return
+	log.seek_end()
+	var line := JSON.stringify({"utc": Time.get_datetime_string_from_system(true), "tick": _tick, "message": message})
+	log.store_line(line)
+	log.flush()
+	if log.get_error() != OK:
+		_feedback_status.text = "Couldn't save. Your report is still here."
+		return
+	print("MISTBORN_FEEDBACK ", line)
+	_feedback_message.clear()
+	_feedback_status.text = "Report saved. Cancel or Esc to return to the arena."
+
+
+func _show_sandbox_tutorial() -> void:
+	_sandbox_help.dialog_hide_on_ok = false
+	_sandbox_help.dialog_close_on_escape = false
+	if not _sandbox_help.close_requested.is_connected(_reopen_sandbox_tutorial):
+		_sandbox_help.close_requested.connect(_reopen_sandbox_tutorial)
+	_update_tutorial_page()
+	_sandbox_help.popup_centered()
+	_sandbox_help.get_ok_button().grab_focus()
+
+
+func _reopen_sandbox_tutorial() -> void:
+	_show_sandbox_tutorial.call_deferred()
+
+
+func _update_tutorial_page() -> void:
+	_sandbox_help.title = "Quick Start · %d/%d" % [_tutorial_page + 1, SandboxHud.TUTORIAL.size()]
+	_sandbox_help.dialog_text = SandboxHud.TUTORIAL[_tutorial_page]
+	_sandbox_help.ok_button_text = "Play" if _tutorial_page == SandboxHud.TUTORIAL.size() - 1 else "Next"
+	_sandbox_help.reset_size()
+
+
+func _advance_sandbox_tutorial() -> void:
+	if _tutorial_complete:
+		return
+	_tutorial_page += 1
+	if _tutorial_page < SandboxHud.TUTORIAL.size():
+		_update_tutorial_page()
+		return
+	_tutorial_complete = true
+	_sandbox_help.hide()
+	_sandbox_help.title = "Mistborn Sandbox · Controls"
+	_sandbox_help.dialog_text = SandboxHud.guide_text()
+	_sandbox_help.ok_button_text = "OK"
+	_sandbox_help.dialog_hide_on_ok = true
+	_sandbox_help.dialog_close_on_escape = true
+	_sandbox_help.close_requested.disconnect(_reopen_sandbox_tutorial)
+
+
 func _sandbox_help_input(event: InputEvent) -> void:
+	if not _tutorial_complete:
+		if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A:
+			_advance_sandbox_tutorial()
+			_sandbox_help.set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode in [KEY_H, KEY_F1]:
 		_sandbox_help.hide()
@@ -513,6 +706,10 @@ func _begin() -> void:
 	_sandbox_effective_burn = 0
 	_sandbox_drive = Vector3.ZERO
 	if _open_sandbox:
+		_stop_atium()
+		_sandbox_time_s = 0.0
+		_route_step = 0
+		_update_route_marker()
 		_sandbox_vitals.reset()
 		_sandbox_reserves.reset(_sandbox_config)
 		_sandbox_flare = false
@@ -547,6 +744,7 @@ func _begin() -> void:
 	_run_limit = limit_input.value if _setup != Setup.ANCHOR or limit_toggle.button_pressed else 0.0
 	_run_cap = force_cap_input.value if _run_limit > 0.0 else 0.0
 	if _sandbox_log != null:
+		_sandbox_previous_velocity.clear()
 		_sandbox_round += 1
 		_record_sandbox({"kind": "round", "schema": 1, "setup": SETUP_KEYS[_setup],
 			"hz": Engine.physics_ticks_per_second, "speed_limit_m_s": _run_limit,
@@ -725,7 +923,7 @@ func _update_camera(dt: float) -> void:
 		follow = (follow * 0.35).limit_length(2.0)
 	var target := _camera_home + follow
 	if _open_sandbox:
-		if get_window().has_focus() and not _sandbox_help.visible:
+		if get_window().has_focus() and not _sandbox_help.visible and not _sandbox_feedback.visible:
 			var yaw_input := float(Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_LEFT))
 			var zoom_input := float(Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_UP))
 			if _sandbox_pad >= 0:
@@ -752,12 +950,17 @@ func _update_camera(dt: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	var view_dt := dt
+	if _atium_until_ms != 0:
+		view_dt /= ATIUM_SCALE
+		if Time.get_ticks_msec() >= _atium_until_ms or not get_window().has_focus():
+			_stop_atium()
 	if _restart:
 		_begin()
 	if _done:
 		return
 	if not _benchmark:
-		_update_camera(dt)
+		_update_camera(view_dt)
 	if _settle_ticks > 0:
 		_settle_ticks -= 1
 		if _settle_ticks > 0:
@@ -771,7 +974,7 @@ func _physics_process(dt: float) -> void:
 	if _open_sandbox:
 		_apply_sandbox_drive(dt)
 	if _sandbox_log != null and _tick % maxi(1, roundi(Engine.physics_ticks_per_second / 10.0)) == 0:
-		_sample_sandbox()
+		_sample_sandbox(dt)
 	if _setup == Setup.BLOCK:
 		_tick_block(dt)
 		return
@@ -941,6 +1144,8 @@ func _add_sandbox_props() -> void:
 	mesh.material = material
 	for i in range(3):
 		var prop := RigidBody3D.new()
+		if i == 0:
+			prop.max_contacts_reported = 8
 		prop.name = "WoodCrate%d" % (i + 1)
 		prop.mass = 2.0 + 2.0 * i
 		var collision := CollisionShape3D.new()
@@ -988,7 +1193,7 @@ func _apply_sandbox_drive(dt: float) -> void:
 		return
 	var direction := Vector3.ZERO
 	var used_stamina := false
-	if get_window().has_focus() and not _sandbox_help.visible:
+	if get_window().has_focus() and not _sandbox_help.visible and not _sandbox_feedback.visible:
 		var x := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
 		var z := float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
 		var pad_sprint := false
@@ -1022,8 +1227,9 @@ func _apply_sandbox_drive(dt: float) -> void:
 		elif direction != Vector3.ZERO:
 			_sandbox_drive = direction * _sandbox_config.air_accel_m_s2
 	_sandbox_jump = false
-	var requested := _sandbox_burn if get_window().has_focus() and not _sandbox_help.visible else 0
-	if _sandbox_pad >= 0 and get_window().has_focus() and not _sandbox_help.visible:
+	var gameplay_input := get_window().has_focus() and not _sandbox_help.visible and not _sandbox_feedback.visible
+	var requested := _sandbox_burn if gameplay_input else 0
+	if _sandbox_pad >= 0 and gameplay_input:
 		if Input.get_joy_axis(_sandbox_pad, JOY_AXIS_TRIGGER_RIGHT) > 0.35:
 			requested |= 1
 		if Input.get_joy_axis(_sandbox_pad, JOY_AXIS_TRIGGER_LEFT) > 0.35:
@@ -1064,6 +1270,55 @@ func _sandbox_targets() -> void:
 			_sandbox_pull_target = pull_anchor
 
 
+func _update_route_marker() -> void:
+	if _route_step >= ROUTE_POINTS.size():
+		if _route_step == ROUTE_POINTS.size():
+			_route_marker.position = _sandbox_props[0].position + Vector3.UP
+			_route_marker.text = "4 · Push metal into this crate"
+		else:
+			_route_marker.hide()
+		return
+	_route_marker.position = ROUTE_POINTS[_route_step] + Vector3.UP * 1.0
+	_route_marker.text = ["1 · Run here", "2 · Jump here", "3 · Land here"][_route_step]
+	_route_marker.show()
+
+
+func _tick_sandbox_route() -> void:
+	if _route_step > ROUTE_POINTS.size() or not _tutorial_complete or _sandbox_vitals.hp <= 0.0:
+		return
+	if _route_step == ROUTE_POINTS.size():
+		var crate: RigidBody3D = _sandbox_props[0]
+		_route_marker.position = crate.position + Vector3.UP
+		var state := PhysicsServer3D.body_get_direct_state(crate.get_rid())
+		if state == null or crate.linear_velocity.length_squared() < 0.25:
+			return
+		for i in state.get_contact_count():
+			var collider := state.get_contact_collider_object(i) as RigidBody3D
+			if collider != null and not collider.freeze and collider in _group_trial.bodies:
+				_advance_sandbox_route()
+				return
+		return
+	var position_ := player.global_position
+	var target: Vector3 = ROUTE_POINTS[_route_step]
+	if Vector2(position_.x - target.x, position_.z - target.z).length_squared() > 0.85 * 0.85:
+		return
+	if _route_step == 1:
+		if _sandbox_grounded or position_.y < 0.65:
+			return
+	elif not _sandbox_grounded:
+		return
+	_advance_sandbox_route()
+
+
+func _advance_sandbox_route() -> void:
+	_route_step += 1
+	_update_route_marker()
+	if _sandbox_log != null:
+		_record_sandbox({"kind": "route_checkpoint", "tick": _tick, "time_s": _sandbox_time_s,
+			"checkpoint": _route_step, "position_m": _sandbox_vector(player.global_position),
+			"velocity_m_s": _sandbox_vector(player.linear_velocity), "grounded_solver_estimate": _sandbox_grounded})
+
+
 func _update_sandbox_hud(dt: float) -> void:
 	var index := _sandbox_pull_target if _sandbox_effective_burn == 2 else _sandbox_push_target
 	var label := "No metal in aim cone"
@@ -1071,13 +1326,29 @@ func _update_sandbox_hud(dt: float) -> void:
 		var target := _group_trial.bodies[index]
 		var ratio := target.mass / player.mass
 		var tier := "Anchored" if target.freeze else ("Light" if ratio < 0.75 else ("Heavy" if ratio > 1.25 else "Equal"))
-		label = "%s · %.0f%% of your mass · resistance %.2f" % [tier, ratio * 100, _group_trial.sandbox_resistance[index]]
+		label = tier
+		if _group_trial.sandbox_resistance[index] >= 0.8:
+			label += " · Invested"
+		if target.freeze:
+			var elevation := target.global_position.y - (player.global_position.y + 0.45)
+			if absf(elevation) > 0.15:
+				label += " · Pull up" if elevation > 0.0 else " · Push up"
 	var burn: String = ["Sight", "Push", "Pull", "Push + Pull"][_sandbox_effective_burn]
+	if _route_step > ROUTE_POINTS.size():
+		burn += " · Course complete"
 	if _group_trial.sandbox_hover:
 		burn += " · hover assist"
 	if _sandbox_flare:
 		burn += " · flare"
 	var force := _group_trial.sandbox_recoil.length() / dt
+	var locked: RigidBody3D = _group_trial.bodies[index] if index >= 0 else null
+	var forecast: RigidBody3D
+	if _atium_until_ms != 0:
+		burn += " · Atium"
+		forecast = locked if locked != null and locked.linear_velocity.length_squared() > 0.04 else player
+		if forecast.linear_velocity.length_squared() <= 0.04:
+			forecast = null
+	_sandbox_hud.show_focus(camera, locked, forecast)
 	_sandbox_hud.update({"hp": _sandbox_vitals.hp, "stamina": _sandbox_vitals.stamina,
 		"steel": _sandbox_reserves.steel, "iron": _sandbox_reserves.iron,
 		"reserve_max": _sandbox_config.max_reserve, "velocity_m_s": player.linear_velocity.length(),
@@ -1087,7 +1358,7 @@ func _update_sandbox_hud(dt: float) -> void:
 
 func _tick_group(dt: float) -> void:
 	var hz := Engine.physics_ticks_per_second
-	var time := float(_tick) / hz
+	var time := _sandbox_time_s if _open_sandbox else float(_tick) / hz
 	var selected: RigidBody3D
 	var mouse_targeting := _manual_input == -MOUSE_BUTTON_LEFT or _manual_input == -MOUSE_BUTTON_RIGHT
 	if mouse_targeting:
@@ -1103,6 +1374,8 @@ func _tick_group(dt: float) -> void:
 	_group_trial.receiver = _camera_home
 	_group_trial.live_pgs = not _benchmark
 	var burning := (not _manual_released and (not mouse_targeting or selected != null)) if _manual else time < GroupTrial.BURN_S
+	if _stress_gravity_only:
+		burning = false
 	var pulling := (_benchmark and _benchmark_pull) or _manual_input == -MOUSE_BUTTON_RIGHT
 	var opposite: RigidBody3D
 	if _open_sandbox:
@@ -1118,6 +1391,16 @@ func _tick_group(dt: float) -> void:
 		burning = selected != null
 		_group_trial.sandbox_flare = _sandbox_flare
 	_group_trial.tick(player, group_floor, _tick, time, gravity, _run_limit, _run_cap, dt, burning, pulling, selected, opposite)
+	if _stress_diagnostic:
+		_record_stress_window(time, dt, burning)
+	if _open_sandbox:
+		_tick_sandbox_route()
+		if _tick % maxi(1, ceili(hz / 60.0)) == 0:
+			_draw_group_links()
+			_update_sandbox_hud(dt)
+		_tick += 1
+		_sandbox_time_s += dt
+		return
 	var count := _group_trial.bodies.size()
 	if not _benchmark:
 		_draw_group_links()
@@ -1132,14 +1415,9 @@ func _tick_group(dt: float) -> void:
 			"%.0f Hz received" % observation.last_arrivals.back().frequency_hz
 		var rule := "preserve pitch" if _group_trial.laws.carrier_mix == 0.0 else "scale pitch ×8"
 		coin_readout.text += "\n%s · F6: %s · %.6f J kick work" % [pitch, rule, ledger.allomantic_kick_work_j]
+		coin_readout.text += "\nF7: Magnet %s" % ("ON · target 2 is steel" if _group_trial.magnet_enabled else "OFF")
 		if ledger.has("observed_room_balance"):
 			coin_readout.text += "\nUnclosed room energy: %.4f J" % ledger.observed_room_balance.energy_residual_j
-		if _open_sandbox:
-			_update_sandbox_hud(dt)
-			result.text = "Down · R / B respawns" if _sandbox_vitals.hp <= 0.0 else \
-				"H / F1 / Start: controls · R / B: reset"
-			_tick += 1
-			return
 	if _csv != null:
 		var row := PackedStringArray([str(time), str(player.position.y), str(_group_trial.landed)])
 		for target in _group_trial.bodies:
@@ -1165,6 +1443,101 @@ func _tick_group(dt: float) -> void:
 			"steps": _steps * _group_cycle, "simulated_s": GroupTrial.DURATION * _group_cycle})
 		print("COIN_GROUP " + JSON.stringify(data))
 		get_tree().quit(0 if data["pass"] else 1)
+
+
+func _record_stress_window(time: float, dt: float, burning: bool) -> void:
+	if _stress_window_reported or _stress_diagnostic_target_index >= _group_trial.bodies.size():
+		return
+	var body := _group_trial.bodies[_stress_diagnostic_target_index]
+	var gap := body.global_position.y - 0.025 # flat coin bottom relative to floor top y=0
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid())
+	var contacts: Array = []
+	if state != null:
+		for i in range(state.get_contact_count()):
+			var collider := state.get_contact_collider_object(i)
+			contacts.append({"collider": str(collider.name) if collider != null else "<none>",
+				"impulse_ns": state.get_contact_impulse(i),
+				"position_m": state.get_contact_local_position(i),
+				"normal": state.get_contact_local_normal(i)})
+	var raw := Push.on_player(body.global_position - player.global_position, body.mass)
+	var direction := raw.normalized() if raw.length_squared() > 0.0 else Vector3.ZERO
+	var along := (player.linear_velocity - body.linear_velocity).dot(direction)
+	var upper := minf(raw.length(), _run_cap) * Push.fade(along, _run_limit) * dt if burning else 0.0
+	var actual: Vector3 = _group_trial._forces[_stress_diagnostic_target_index] * dt
+	_stress_allomantic_target_impulse_sum -= actual
+	if actual.length_squared() > 0.0:
+		_stress_last_nonzero_j = actual
+		_stress_last_nonzero_time = time
+	var contact_impulse := Vector3.ZERO
+	var contact_names: Array[String] = []
+	for contact in contacts:
+		contact_impulse += contact.impulse_ns
+		contact_names.append(contact.collider)
+	_stress_contact_impulse_sum += contact_impulse
+	var floor_only := not contacts.is_empty()
+	for contact_name in contact_names:
+		floor_only = floor_only and contact_name == "GroupFloor"
+	var horizontal_velocity := Vector2(body.linear_velocity.x, body.linear_velocity.z)
+	if not _stress_gravity_only and absf(time - GroupTrial.BURN_S) <= dt * 0.25:
+		print("STRESS_LAUNCH " + JSON.stringify({"step": _tick, "time_s": time,
+			"position_m": body.global_position, "velocity_m_s": body.linear_velocity,
+			"speed_m_s": body.linear_velocity.length(), "horizontal_speed_m_s": horizontal_velocity.length(),
+			"mass_kg": body.mass, "linear_momentum_ns": body.mass * body.linear_velocity,
+			"allomantic_target_impulse_sum_ns": _stress_allomantic_target_impulse_sum,
+			"contact_impulse_sum_estimate_ns": _stress_contact_impulse_sum,
+			"gravity_impulse_ns": Vector3.DOWN * body.mass * gravity * time,
+			"momentum_accounting_residual_ns": body.mass * body.linear_velocity
+				- _stress_allomantic_target_impulse_sum - _stress_contact_impulse_sum
+				- Vector3.DOWN * body.mass * gravity * time,
+			"floor_only_contact": floor_only, "contacts": contact_names,
+			"last_push_j_ns": _stress_previous_j,
+			"last_nonzero_push_j_ns": _stress_last_nonzero_j,
+			"last_nonzero_push_time_s": _stress_last_nonzero_time,
+			"last_push_time_s": time - dt, "ccd": body.continuous_cd}))
+	if time >= GroupTrial.BURN_S and floor_only and not burning:
+		var bucket := floori(time * 10.0)
+		if bucket != _stress_slide_bucket:
+			_stress_slide_bucket = bucket
+			var decel_along := 0.0
+			if _stress_previous_floor_only and _stress_previous_velocity.length_squared() > 0.0:
+				var previous_horizontal := Vector2(_stress_previous_velocity.x, _stress_previous_velocity.z)
+				if previous_horizontal.length_squared() > 0.0:
+					var delta_horizontal := horizontal_velocity - previous_horizontal
+					decel_along = -delta_horizontal.dot(previous_horizontal.normalized()) / dt
+			var normal_impulse := absf(contact_impulse.y)
+			var tangential_impulse := Vector2(contact_impulse.x, contact_impulse.z).length()
+			print("STRESS_SLIDE " + JSON.stringify({"step": _tick, "time_s": time,
+				"velocity_m_s": body.linear_velocity, "horizontal_speed_m_s": horizontal_velocity.length(),
+				"measured_braking_m_s2": decel_along, "expected_mu_g_m_s2": 9.81,
+				"contact_impulse_ns": contact_impulse,
+				"normal_impulse_ns": normal_impulse, "tangential_impulse_ns": tangential_impulse,
+				"impulse_mu_estimate": tangential_impulse / normal_impulse if normal_impulse > 0.0 else null,
+				"contacts": contact_names}))
+	var sample := {"step": _tick, "time_s": time, "position_m": body.global_position,
+		"velocity_m_s": body.linear_velocity, "rotation_rad": body.global_rotation,
+		"floor_gap_m": gap, "contacts": contacts, "j_target_ns": actual,
+		"j_magnitude_ns": actual.length(), "per_row_upper_before_shared_budget_ns": upper,
+		"allomancy_burning": burning}
+	_stress_previous_j = actual
+	_stress_previous_velocity = body.linear_velocity
+	_stress_previous_floor_only = floor_only
+	_stress_window.append(sample)
+	if _stress_window.size() > 21:
+		_stress_window.pop_front()
+	# Ignore the small stable Jolt contact slop; capture the first substantial
+	# overlap (10 mm), with the preceding 20 ticks retained in the ring buffer.
+	if gap < -0.01:
+		_stress_window_reported = true
+		for entry in _stress_window:
+			print("STRESS_WINDOW " + JSON.stringify(entry))
+		print("STRESS_CROSSING " + JSON.stringify({"step": _tick, "time_s": time,
+			"mode": "gravity_contacts_only" if _stress_gravity_only else "benchmark_allomancy",
+			"floor_bounds_xz_m": [-11.0, 11.0],
+			"target_xz_m": Vector2(body.global_position.x, body.global_position.z),
+			"center_y_m": body.global_position.y, "floor_overlap_m": -gap,
+			"coin_radius_m": 0.16, "coin_thickness_m": 0.05,
+			"abs_vy_dt_m": absf(body.linear_velocity.y) * dt,
+			"ccd": body.continuous_cd}))
 
 
 func _tick_block(dt: float) -> void:
@@ -1257,7 +1630,47 @@ func _sandbox_body(body: RigidBody3D) -> Dictionary:
 		"angular_velocity_rad_s": _sandbox_vector(body.angular_velocity), "frozen": body.freeze}
 
 
-func _sample_sandbox() -> void:
+func _sandbox_contact_sample(body: RigidBody3D) -> Dictionary:
+	var id := body.get_instance_id()
+	var velocity := body.linear_velocity
+	var delta: Variant = null
+	if _sandbox_previous_velocity.has(id):
+		delta = _sandbox_vector(velocity - _sandbox_previous_velocity[id])
+	_sandbox_previous_velocity[id] = velocity
+	var state := PhysicsServer3D.body_get_direct_state(body.get_rid()) if body.max_contacts_reported > 0 else null
+	var contacts: Variant = null
+	if state != null:
+		contacts = []
+		for i in state.get_contact_count():
+			var other := state.get_contact_collider_object(i) as Node
+			contacts.append({"collider": str(other.name) if other != null else null,
+				"impulse_estimate_ns": _sandbox_vector(state.get_contact_impulse(i))})
+	return {"id": str(body.name), "velocity_delta_m_s": delta,
+		"contact_report_limit": body.max_contacts_reported, "reported_contacts": contacts}
+
+
+func _sandbox_impulse_evidence() -> Dictionary:
+	var samples := [_sandbox_contact_sample(player)]
+	for body in _sandbox_props:
+		samples.append(_sandbox_contact_sample(body))
+	for body in _group_trial.bodies:
+		samples.append(_sandbox_contact_sample(body))
+	var commands: Array = []
+	if _tick > 0:
+		var ledger: Dictionary = _group_trial.reading.get("energy_impulse_ledger", {})
+		for entry in ledger.get("allomantic_impulses_ns", []):
+			commands.append({"target": str(entry.target), "target_ns": _sandbox_vector(entry.target_ns),
+				"player_ns": _sandbox_vector(entry.player_ns)})
+	var interval: Variant = _sandbox_time_s - _sandbox_previous_sample_s if _tick > 0 else null
+	_sandbox_previous_sample_s = _sandbox_time_s
+	return {"phase": "after player drive, before current Allomancy command",
+		"velocity_delta_interval_s": interval, "previous_tick_commanded_pairs_world_ns": commands,
+		"contact_impulse_frame": "as reported by solver; not independently validated",
+		"contact_report_interval": "solver snapshot; not accumulated over velocity interval",
+		"uncertainty": "unknown", "bodies": samples}
+
+
+func _sample_sandbox(dt: float) -> void:
 	var bodies := [_sandbox_body(player)]
 	if _open_sandbox:
 		for prop in _sandbox_props:
@@ -1271,8 +1684,10 @@ func _sample_sandbox() -> void:
 		bodies.append(_sandbox_body(block))
 	elif _setup != Setup.ANCHOR:
 		bodies.append(_sandbox_body(loose_coin))
-	_record_sandbox({"kind": "state", "tick": _tick,
-		"time_s": float(_tick) / Engine.physics_ticks_per_second, "bodies": bodies,
+	var row := {"kind": "state", "tick": _tick,
+		"time_s": _sandbox_time_s if _open_sandbox else float(_tick) / Engine.physics_ticks_per_second,
+		"step_dt_s": dt, "time_scale": dt * Engine.physics_ticks_per_second,
+		"atium_active": _atium_until_ms != 0, "bodies": bodies,
 		"manual_released": _manual_released, "manual_input_code": _manual_input,
 		"manual_joypad_button": _manual_joypad, "carrier_mix": _group_trial.laws.carrier_mix,
 		"burn": _sandbox_effective_burn, "drive_acceleration_m_s2": _sandbox_vector(_sandbox_drive),
@@ -1281,7 +1696,10 @@ func _sample_sandbox() -> void:
 		"steel_reserve": _sandbox_reserves.steel, "iron_reserve": _sandbox_reserves.iron,
 		"flare": _sandbox_flare, "previous_tick_hover_assist": _tick > 0 and _group_trial.sandbox_hover,
 		"previous_tick_target_ids": _group_trial.sandbox_links if _tick > 0 else [],
-		"previous_tick_commanded_net_impulse_ns": _sandbox_vector(_group_trial.sandbox_recoil if _tick > 0 else Vector3.ZERO)})
+		"previous_tick_commanded_net_impulse_ns": _sandbox_vector(_group_trial.sandbox_recoil if _tick > 0 else Vector3.ZERO)}
+	if _open_sandbox:
+		row["impulse_evidence"] = _sandbox_impulse_evidence()
+	_record_sandbox(row)
 
 
 func _complete_run() -> void:

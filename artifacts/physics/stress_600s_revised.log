@@ -1,0 +1,2 @@
+PASS stress 120 Hz (600 simulated s): 16 coins + 4 blocks; over-floor gap -0.006250 m; over-floor tail speed 0.000000 m/s; 2 targets left floor; headless tick p95 0.991 ms
+All Godot room gates passed.

@@ -146,9 +146,10 @@ def group_check(engine, directory, setup, hz, cycles=1):
             f'{label}: wrong target count or missing landing: {result}')
     near(result['simulated_s'], duration, 0, f'{label}: simulated time')
     near(result['steps'], duration * hz, 0, f'{label}: simulated steps')
-    require(result['min_floor_gap_m'] >= -0.02 and result['min_pair_gap_m'] >= -0.023,
-            f'{label}: penetration: {result}')
-    require(result['tail_speed_m_s'] < 0.12, f'{label}: unstable settled speed: {result}')
+    require(result['min_floor_gap_over_floor_m'] >= -0.02 and result['min_pair_gap_m'] >= -0.023,
+            f'{label}: penetration while footprint overlaps floor or pair penetration: {result}')
+    require(result['tail_speed_over_floor_m_s'] < 0.12,
+            f'{label}: unstable settled speed for targets over floor: {result}')
     if rows:
         require(int(rows[-1]['targets_landed']) == count, f'{label}: trace is missing a landing')
     if setup == 'two':
@@ -159,9 +160,13 @@ def group_check(engine, directory, setup, hz, cycles=1):
         coin_sum, player = result['first_coin_sum_ns'], result['first_player_impulse_ns']
         near(math.dist(player, [-component for component in coin_sum]), 0, 1e-6, f'{label}: combined recoil')
         near(result['peak_free_along_m_s'], 8, 0.006, f'{label}: airborne link speed')
-    print(f'PASS {label} ({duration} simulated s): {count} landed; '
-          f'floor gap {result["min_floor_gap_m"]:.6f} m; '
-          f'tail speed {result["tail_speed_m_s"]:.6f} m/s; '
+    composition = f'{count} targets'
+    if setup in ('stress', 'stress-contained'):
+        composition = f'{result["coins"]} coins + {result["blocks"]} blocks'
+    print(f'PASS {label} ({duration} simulated s): {composition}; '
+          f'over-floor gap {result["min_floor_gap_over_floor_m"]:.6f} m; '
+          f'over-floor tail speed {result["tail_speed_over_floor_m_s"]:.6f} m/s; '
+          f'{result["left_floor_count"]} targets left floor; '
           f'headless tick p95 {result["tick_p95_ms"]:.3f} ms', flush=True)
     return result
 
