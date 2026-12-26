@@ -1,0 +1,943 @@
+1
+00:00:00,110 --> 00:00:06,549
+Imagine a coin on a table, and a person
+asking an invisible hand to push it.
+
+2
+00:00:06,732 --> 00:00:11,421
+The interesting question is not merely
+whether the coin moves.
+
+3
+00:00:11,603 --> 00:00:17,439
+We want to know what the program asked
+for, what the physics solver reported, and
+
+4
+00:00:17,439 --> 00:00:19,888
+what motion was actually recorded.
+
+5
+00:00:20,071 --> 00:00:22,511
+Those are different kinds of evidence.
+
+6
+00:00:22,694 --> 00:00:28,040
+This is part one of a series about a small
+Godot and Jolt prototype.
+
+7
+00:00:28,223 --> 00:00:34,387
+It is an unofficial game experiment, not a
+claim about real metals or a translation
+
+8
+00:00:34,387 --> 00:00:35,203
+of a story.
+
+9
+00:00:35,386 --> 00:00:42,325
+Today we will follow one force request
+from its setup through motion, contact,
+
+10
+00:00:42,325 --> 00:00:45,082
+fuel, and a few careful checks.
+
+11
+00:00:45,265 --> 00:00:48,861
+The goal is not to make every result sound
+certain.
+
+12
+00:00:49,044 --> 00:00:51,696
+It is to show where certainty stops.
+
+13
+00:00:52,171 --> 00:00:57,093
+In the live sandbox, a player can Push or
+Pull a target.
+
+14
+00:00:57,276 --> 00:01:03,358
+The program first chooses a direction from
+the player and target positions, with a
+
+15
+00:01:03,358 --> 00:01:06,102
+small offset near the player's chest.
+
+16
+00:01:06,285 --> 00:01:09,298
+It then computes a requested force.
+
+17
+00:01:09,480 --> 00:01:14,933
+Greater distance weakens that request, and
+resistance can weaken it too.
+
+18
+00:01:15,116 --> 00:01:20,827
+Flare changes the request and, in one
+defined resistance tier, reduces
+
+19
+00:01:20,827 --> 00:01:21,725
+resistance.
+
+20
+00:01:21,908 --> 00:01:24,613
+The request is an authored gameplay rule.
+
+21
+00:01:24,795 --> 00:01:27,575
+It is not a measured force from a real
+metal.
+
+22
+00:01:27,758 --> 00:01:32,192
+And it is not automatically the force the
+solver delivers.
+
+23
+00:01:32,375 --> 00:01:37,785
+The program also applies an opposite
+recoil request to the player.
+
+24
+00:01:37,968 --> 00:01:43,236
+In the live setup that recoil is applied
+at the player's center, while the
+
+25
+00:01:43,236 --> 00:01:47,080
+target-side request uses the
+chest-to-target geometry.
+
+26
+00:01:47,263 --> 00:01:53,384
+The two force directions oppose each
+other, but the application points need not
+
+27
+00:01:53,384 --> 00:01:55,166
+sit on one shared line.
+
+28
+00:01:55,641 --> 00:01:58,346
+Four labels keep the evidence straight.
+
+29
+00:01:58,529 --> 00:02:04,533
+A is sampled state, like position or
+velocity at a particular time.
+
+30
+00:02:04,716 --> 00:02:10,837
+It tells us what the simulation recorded,
+not independent truth about nature.
+
+31
+00:02:11,020 --> 00:02:18,456
+B is a solver report, such as a contact
+flag or normal, and remains an estimate.
+
+32
+00:02:18,639 --> 00:02:25,248
+C is reconstructed from recorded evidence,
+such as a force command over a time step.
+
+33
+00:02:25,431 --> 00:02:32,300
+D is a prediction from declared inputs and
+a model, not fitted to the result under
+
+34
+00:02:32,300 --> 00:02:32,719
+test.
+
+35
+00:02:32,901 --> 00:02:36,158
+A printed number does not tell us its
+accuracy.
+
+36
+00:02:36,341 --> 00:02:41,412
+Record units, frame, sample time,
+settings, and uncertainty.
+
+37
+00:02:41,594 --> 00:02:45,127
+If uncertainty is unknown, say so.
+
+38
+00:02:45,310 --> 00:02:49,426
+A balance equation must not be used to
+prove itself.
+
+39
+00:02:49,901 --> 00:02:53,179
+Picture pushing a loose coin on a smooth
+table.
+
+40
+00:02:53,362 --> 00:02:57,159
+The coin can move, and the pusher can
+recoil.
+
+41
+00:02:57,342 --> 00:03:01,925
+Now bolt a block firmly into the floor and
+push it sideways.
+
+42
+00:03:02,108 --> 00:03:07,316
+The bolt and floor can carry a reaction,
+so the block may stay still.
+
+43
+00:03:07,499 --> 00:03:13,212
+The same force request does not imply the
+same motion, because the constraints and
+
+44
+00:03:13,212 --> 00:03:14,745
+support are different.
+
+45
+00:03:14,927 --> 00:03:22,170
+A frozen target in a simulation is like a
+body whose pose is prescribed not to
+
+46
+00:03:22,170 --> 00:03:22,820
+change.
+
+47
+00:03:23,003 --> 00:03:26,631
+A loose target has mass and can respond.
+
+48
+00:03:26,813 --> 00:03:31,587
+A supported target may also have contact
+forces and friction.
+
+49
+00:03:31,770 --> 00:03:38,552
+Those support forces cross the boundary of
+a system that includes only the target and
+
+50
+00:03:38,552 --> 00:03:39,111
+player.
+
+51
+00:03:39,294 --> 00:03:45,743
+If we draw a wider boundary around the
+floor or bolt as well, the ledger changes.
+
+52
+00:03:45,926 --> 00:03:51,739
+That is why naming the system matters
+before saying momentum is conserved or
+
+53
+00:03:51,739 --> 00:03:52,121
+lost.
+
+54
+00:03:52,597 --> 00:03:55,450
+The floor has a different job from a bolt.
+
+55
+00:03:55,633 --> 00:04:02,038
+It can push upward on a body that presses
+into it; ordinary floor contact cannot
+
+56
+00:04:02,038 --> 00:04:05,000
+pull a body down to keep it attached.
+
+57
+00:04:05,183 --> 00:04:11,245
+Friction can resist sliding, but the
+amount depends on the contact model and
+
+58
+00:04:11,245 --> 00:04:11,643
+load.
+
+59
+00:04:11,826 --> 00:04:16,175
+A body may stick, slip, lift, or collide.
+
+60
+00:04:16,358 --> 00:04:19,244
+Those are separate outcomes to test.
+
+61
+00:04:19,426 --> 00:04:25,790
+In the archived high-speed coin fixture,
+the solver's first floor-contact reports
+
+62
+00:04:25,790 --> 00:04:31,526
+occurred at about eighty-three and
+seventy-nine milliseconds for two tick
+
+63
+00:04:31,526 --> 00:04:31,997
+rates.
+
+64
+00:04:32,180 --> 00:04:37,686
+Those are reported sample times, not exact
+impact times.
+
+65
+00:04:37,868 --> 00:04:44,531
+In a tougher low-speed, low-force corner,
+the recorded coin centers ended inside the
+
+66
+00:04:44,531 --> 00:04:46,514
+nominal resting geometry.
+
+67
+00:04:46,697 --> 00:04:48,267
+Both runs failed.
+
+68
+00:04:48,450 --> 00:04:54,631
+That overlap does not tell us whether the
+cause was tunneling, a particular impulse,
+
+69
+00:04:54,631 --> 00:04:56,544
+or another contact detail.
+
+70
+00:04:56,727 --> 00:05:01,596
+The failure stays on record; it is not a
+successful floor model.
+
+71
+00:05:02,071 --> 00:05:06,219
+A useful everyday image for an impulse is
+a brief kick.
+
+72
+00:05:06,402 --> 00:05:12,211
+A short shove can change momentum, but the
+resulting speed depends on the body's mass
+
+73
+00:05:12,211 --> 00:05:14,124
+and what else constrains it.
+
+74
+00:05:14,307 --> 00:05:19,886
+In the prototype, a row uses relative
+point speed along the chosen push
+
+75
+00:05:19,886 --> 00:05:20,672
+direction.
+
+76
+00:05:20,855 --> 00:05:26,350
+As that predicted speed approaches its
+authored limit, the row fades its own
+
+77
+00:05:26,350 --> 00:05:27,506
+impulse ceiling.
+
+78
+00:05:27,689 --> 00:05:33,587
+That is not a universal speed governor and
+not a brake that guarantees a final speed.
+
+79
+00:05:33,770 --> 00:05:38,735
+It is a limiter on one authored impulse
+request for that step.
+
+80
+00:05:38,917 --> 00:05:44,710
+The Jolt solver still handles actual
+contact, friction, and pose correction.
+
+81
+00:05:44,892 --> 00:05:51,021
+A large body and a tiny coin can therefore
+react very differently to a similar
+
+82
+00:05:51,021 --> 00:05:51,650
+request.
+
+83
+00:05:51,833 --> 00:05:58,052
+Also, if several links act on the player,
+they share the player's response; a
+
+84
+00:05:58,052 --> 00:06:04,191
+one-link calculation is not a complete
+prediction of a multi-link situation.
+
+85
+00:06:04,666 --> 00:06:10,140
+A push through an object's center tends to
+change its straight-line motion.
+
+86
+00:06:10,323 --> 00:06:13,325
+A push at the rim also tends to turn it.
+
+87
+00:06:13,508 --> 00:06:18,920
+Think of closing a door: pushing near the
+handle turns it readily, while pushing
+
+88
+00:06:18,920 --> 00:06:21,761
+close to the hinge is much less effective.
+
+89
+00:06:21,944 --> 00:06:27,280
+The distance and direction from the center
+to the contact point form the lever arm.
+
+90
+00:06:27,463 --> 00:06:33,991
+For a target, the live request uses a
+small rotated target offset, at most one
+
+91
+00:06:33,991 --> 00:06:38,092
+centimeter, along with the player's chest
+offset.
+
+92
+00:06:38,275 --> 00:06:41,871
+But the player's recoil is central, at its
+center.
+
+93
+00:06:42,054 --> 00:06:47,326
+So the pair of authored impulses can be
+equal and opposite without acting along
+
+94
+00:06:47,326 --> 00:06:48,260
+the same line.
+
+95
+00:06:48,443 --> 00:06:53,354
+That geometry can produce a turning effect
+in the combined system.
+
+96
+00:06:53,537 --> 00:06:58,502
+It is an important distinction from a
+clean rim-push experiment, which would
+
+97
+00:06:58,502 --> 00:07:03,794
+deliberately apply a known impulse at a
+known offset to see whether the predicted
+
+98
+00:07:03,794 --> 00:07:04,644
+spin appears.
+
+99
+00:07:05,119 --> 00:07:10,421
+Imagine pushing a book straight through
+its middle: the obvious effect is
+
+100
+00:07:10,421 --> 00:07:11,293
+translation.
+
+101
+00:07:11,476 --> 00:07:16,907
+Now push its edge sideways: the book can
+translate and rotate.
+
+102
+00:07:17,090 --> 00:07:22,945
+For a fixed impulse, turning effect grows
+with the perpendicular distance from the
+
+103
+00:07:22,945 --> 00:07:23,444
+center.
+
+104
+00:07:23,627 --> 00:07:29,020
+The direction matters too; an offset
+parallel to the push does not create the
+
+105
+00:07:29,020 --> 00:07:32,241
+same turning effect as a perpendicular
+offset.
+
+106
+00:07:32,424 --> 00:07:38,237
+A couple is a pair of opposite forces
+whose lines do not coincide.
+
+107
+00:07:38,420 --> 00:07:43,247
+Straight-line impulses can cancel while
+turning effects do not.
+
+108
+00:07:43,429 --> 00:07:49,444
+The player's central recoil and target's
+offset request mean equal-and-opposite
+
+109
+00:07:49,444 --> 00:07:53,783
+impulses do not guarantee zero angular
+effect everywhere.
+
+110
+00:07:53,966 --> 00:07:58,718
+This geometry intuition is not a passed
+live rim test.
+
+111
+00:07:58,901 --> 00:08:04,820
+We still need a controlled fixture, stated
+inertia, common time window, and
+
+112
+00:08:04,820 --> 00:08:06,635
+independent prediction.
+
+113
+00:08:07,110 --> 00:08:12,896
+For a free pair, compare the authored kick
+with the momentum change only after
+
+114
+00:08:12,896 --> 00:08:17,050
+accounting for external impulses over the
+same interval.
+
+115
+00:08:17,232 --> 00:08:22,568
+If the floor is outside our boundary, its
+reaction is external.
+
+116
+00:08:22,751 --> 00:08:28,764
+Subtracting known impulses from measured
+momentum change only estimates the missing
+
+117
+00:08:28,764 --> 00:08:32,097
+term; it does not independently prove
+closure.
+
+118
+00:08:32,280 --> 00:08:35,038
+Energy asks something different.
+
+119
+00:08:35,221 --> 00:08:40,461
+A force does work when its application
+point moves in the force direction.
+
+120
+00:08:40,644 --> 00:08:46,235
+Count gravity as explicit work or as
+potential change, not both.
+
+121
+00:08:46,417 --> 00:08:52,612
+Contact, friction, guides, and player
+movement can transfer energy across a
+
+122
+00:08:52,612 --> 00:08:53,355
+boundary.
+
+123
+00:08:53,538 --> 00:09:00,109
+Mechanical energy loss is not measured
+heat, and driven or inelastic cases need
+
+124
+00:09:00,109 --> 00:09:02,438
+not conserve kinetic energy.
+
+125
+00:09:02,913 --> 00:09:08,575
+The hover controller is more like a gentle
+hand trying to reduce vertical speed than
+
+126
+00:09:08,575 --> 00:09:10,732
+a crane holding a marked height.
+
+127
+00:09:10,915 --> 00:09:17,152
+Its upward force request depends on mass,
+gravity, and vertical velocity.
+
+128
+00:09:17,335 --> 00:09:23,362
+If the player is moving upward, the
+controller asks for less upward force; if
+
+129
+00:09:23,362 --> 00:09:29,545
+moving downward, it asks for more, within
+what the available links can provide.
+
+130
+00:09:29,728 --> 00:09:32,486
+The goal is to damp vertical motion.
+
+131
+00:09:32,669 --> 00:09:35,459
+There is no target-height term in this
+rule.
+
+132
+00:09:35,642 --> 00:09:39,588
+So stopping at a different altitude is not
+a failure.
+
+133
+00:09:39,771 --> 00:09:44,375
+Horizontal motion is not actively damped
+by this law either.
+
+134
+00:09:44,557 --> 00:09:50,132
+If a link is unavailable or the requested
+force clips at its limit, the controller
+
+135
+00:09:50,132 --> 00:09:52,715
+may not reach its ideal vertical goal.
+
+136
+00:09:52,898 --> 00:09:58,309
+We should test velocity decay with the
+delivered force and selected links
+
+137
+00:09:58,309 --> 00:10:04,462
+recorded, rather than judging success by
+whether the character hovers at a favorite
+
+138
+00:10:04,462 --> 00:10:04,981
+height.
+
+139
+00:10:05,456 --> 00:10:11,213
+The global time effect called Atium
+changes the engine's overall time scale to
+
+140
+00:10:11,213 --> 00:10:15,937
+forty-five percent for about one-point-one
+seconds of wall time.
+
+141
+00:10:16,120 --> 00:10:22,627
+It makes physics steps shorter and reduces
+burn drain per wall-clock second because
+
+142
+00:10:22,627 --> 00:10:25,763
+the simulation is advancing more slowly.
+
+143
+00:10:25,945 --> 00:10:30,602
+It does not directly rewrite velocity,
+mass, or inertia.
+
+144
+00:10:30,785 --> 00:10:37,263
+A display that extends current velocity
+forward is only an extrapolation; it does
+
+145
+00:10:37,263 --> 00:10:40,142
+not predict later forces or impacts.
+
+146
+00:10:40,324 --> 00:10:42,828
+The observer sphere is different.
+
+147
+00:10:43,011 --> 00:10:49,707
+It models an eight-times local clock
+inside a moving sphere about sixty-five
+
+148
+00:10:49,707 --> 00:10:51,646
+centimeters in radius.
+
+149
+00:10:51,829 --> 00:10:54,322
+Membership is sampled once per step.
+
+150
+00:10:54,504 --> 00:11:00,938
+That local clock affects observer or
+acoustic timing; it does not rescale the
+
+151
+00:11:00,938 --> 00:11:03,946
+rigid-body clock, magic, or contact.
+
+152
+00:11:04,128 --> 00:11:09,576
+It is like a narrator hearing a sound in a
+different time zone while the room's
+
+153
+00:11:09,576 --> 00:11:12,541
+mechanics continue on their ordinary
+clock.
+
+154
+00:11:12,724 --> 00:11:18,473
+The two mechanics must not be described as
+interchangeable slow-motion effects.
+
+155
+00:11:18,948 --> 00:11:22,173
+Here is a small but important correction.
+
+156
+00:11:22,356 --> 00:11:28,727
+Suppose an isolated fixture requests a
+constant one hundred newtons, begins with
+
+157
+00:11:28,727 --> 00:11:33,983
+zero-point-zero-four fuel units, and burns
+eight units per second.
+
+158
+00:11:34,166 --> 00:11:37,794
+The available fuel lasts five
+milliseconds.
+
+159
+00:11:37,976 --> 00:11:44,041
+At one hundred and twenty hertz, a physics
+step is about eight-point-three-three
+
+160
+00:11:44,041 --> 00:11:47,831
+milliseconds, so the entire step cannot be
+funded.
+
+161
+00:11:48,014 --> 00:11:53,204
+At two hundred and forty hertz, each step
+is about four-point-one-seven
+
+162
+00:11:53,204 --> 00:11:59,124
+milliseconds, so the first step is fully
+funded and the remaining fuel funds part
+
+163
+00:11:59,124 --> 00:12:00,002
+of the next.
+
+164
+00:12:00,184 --> 00:12:05,853
+The independent prediction is five
+milliseconds of authorized force time, or
+
+165
+00:12:05,853 --> 00:12:09,880
+a half newton-second authored impulse, at
+either rate.
+
+166
+00:12:10,063 --> 00:12:14,869
+The post-fix regression records those same
+totals and empties the pool.
+
+167
+00:12:15,051 --> 00:12:21,685
+With exactly one step's worth of fuel
+instead, each rate funds that full step
+
+168
+00:12:21,685 --> 00:12:23,580
+and then reaches zero.
+
+169
+00:12:23,763 --> 00:12:28,983
+This verifies the authored command budget
+in that isolated fixture.
+
+170
+00:12:29,165 --> 00:12:34,222
+It does not prove Jolt delivered that
+impulse to a body, and it says nothing
+
+171
+00:12:34,222 --> 00:12:38,214
+about contact, because those were excluded
+from the fixture.
+
+172
+00:12:38,689 --> 00:12:44,993
+Suppose one simulation runs at one hundred
+and twenty steps per second and another at
+
+173
+00:12:44,993 --> 00:12:46,624
+two hundred and forty.
+
+174
+00:12:46,807 --> 00:12:51,644
+Comparing each after one step compares
+different amounts of time.
+
+175
+00:12:51,827 --> 00:12:56,304
+It is like comparing runners after strides
+of different durations.
+
+176
+00:12:56,487 --> 00:13:02,725
+Compare at the same elapsed time, preserve
+settings, and note whether a sample is
+
+177
+00:13:02,725 --> 00:13:04,496
+before or after a step.
+
+178
+00:13:04,679 --> 00:13:10,354
+A shorter step may split an event across
+more updates, but that alone does not
+
+179
+00:13:10,354 --> 00:13:12,900
+establish better physical accuracy.
+
+180
+00:13:13,083 --> 00:13:19,342
+Keep state samples, solver reports,
+reconstructions, and predictions separate.
+
+181
+00:13:19,525 --> 00:13:25,955
+Record the system boundary, initial
+conditions, frame, units, interval, and
+
+182
+00:13:25,955 --> 00:13:26,812
+tolerance.
+
+183
+00:13:26,995 --> 00:13:34,218
+If a run fails or remains inconclusive,
+keep that result; do not adjust criteria
+
+184
+00:13:34,218 --> 00:13:35,662
+until it passes.
+
+185
+00:13:36,137 --> 00:13:41,366
+What is ready today is a live
+force-request path with recoil,
+
+186
+00:13:41,366 --> 00:13:47,881
+resistance, a speed-related impulse fade,
+and fuel-limited authored impulse.
+
+187
+00:13:48,063 --> 00:13:53,607
+There is also a regression for the
+corrected depletion timing, plus archived
+
+188
+00:13:53,607 --> 00:13:56,890
+contact traces that keep the failure
+visible.
+
+189
+00:13:57,072 --> 00:14:02,497
+Separate reference models and older
+benchmarks exist, but they are not the
+
+190
+00:14:02,497 --> 00:14:06,821
+live Jolt sandbox and should not be
+blended into one claim.
+
+191
+00:14:07,004 --> 00:14:12,980
+What comes next is more controlled
+testing: a bolted or frozen anchor versus
+
+192
+00:14:12,980 --> 00:14:18,956
+a body supported only by a floor;
+sticking, sliding, and lifting as distinct
+
+193
+00:14:18,956 --> 00:14:25,325
+outcomes; a deliberate rim impulse with
+predicted spin; hover velocity decay; and
+
+194
+00:14:25,325 --> 00:14:29,335
+observer-sphere crossings under matched
+conditions.
+
+195
+00:14:29,517 --> 00:14:35,268
+We also need to decide whether the live
+chest-to-center angular couple is
+
+196
+00:14:35,268 --> 00:14:38,577
+intentional before adding richer behavior.
+
+197
+00:14:38,760 --> 00:14:41,825
+These are proposals, not results.
+
+198
+00:14:42,008 --> 00:14:46,750
+No game release or public post is being
+claimed here.
+
+199
+00:14:46,933 --> 00:14:51,957
+The useful achievement is a clearer
+experiment: one where the request, solver
+
+200
+00:14:51,957 --> 00:14:57,241
+estimate, observed motion, and independent
+prediction can each be checked without
+
+201
+00:14:57,241 --> 00:14:59,525
+pretending they are the same thing.
+

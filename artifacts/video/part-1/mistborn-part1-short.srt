@@ -1,0 +1,53 @@
+1
+00:00:00,134 --> 00:00:06,269
+A Mistborn-inspired Push had five
+milliseconds of fuel left.
+
+2
+00:00:06,426 --> 00:00:12,753
+At one hundred twenty updates per second,
+the old rule would throw the whole kick
+
+3
+00:00:12,753 --> 00:00:13,144
+away.
+
+4
+00:00:13,523 --> 00:00:15,943
+The fix spends what you have.
+
+5
+00:00:16,100 --> 00:00:22,714
+At one hundred newtons, five milliseconds
+predicts half a newton-second.
+
+6
+00:00:22,870 --> 00:00:27,155
+Both rates actually recorded that command.
+
+7
+00:00:27,311 --> 00:00:34,547
+That's what we asked the engine to do, not
+a measurement of what the body received.
+
+8
+00:00:34,926 --> 00:00:40,777
+A loose coin agreeing in the air doesn't
+prove the floor works.
+
+9
+00:00:40,933 --> 00:00:44,778
+We kept the failing contact traces.
+
+10
+00:00:44,934 --> 00:00:49,438
+Next is sticking, sliding, and lift-off.
+
+11
+00:00:49,594 --> 00:00:51,445
+Same clock time.
+
+12
+00:00:51,602 --> 00:00:53,621
+Separate tests.
+

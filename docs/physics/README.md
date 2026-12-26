@@ -44,6 +44,10 @@ uv run --no-project --with typst==0.15.2 --with pillow python tools/build_physic
 
 The excerpt contains original pre-update samples from 0–0.5 s, not interpolated values: `default` comes from `block-caps.R2yUYZGl/air-{120,240}-8.csv` (1,200 N / 8 m/s); `corner` comes from `play-corners.dBVtXX/air-{120,240}-800-2.csv` (800 N / 2 m/s). The full 4 s source runs remain in the local Mistborn state archive; rebuilding with `--archive-dir PATH` re-extracts the excerpt if those directories are available. See the [test log](../test_log.txt) and [two-coin ledger](../two_coin_ledger.txt) for original outcomes and their scope.
 
+## Part 1 video editions
+
+[Watch or download Part 1](youtube/README.md): the one-hour technical episode, 15-minute plain-English cut, and 54-second vertical Short. The bundle includes captions, chapters, and a sourced free-tool comparison.
+
 ## Questions and ideas
 
 Email [20landonadams09@gmail.com](mailto:20landonadams09@gmail.com) for questions, mechanics ideas, or playtest feedback. Use [GitHub Issues](https://github.com/jaxsondez93-arch/mistborn/issues) for reproducible bugs. Include the game/engine version, setup, tick rate, elapsed interval, what you expected, and what actually happened. Attach only traces you have permission to share.

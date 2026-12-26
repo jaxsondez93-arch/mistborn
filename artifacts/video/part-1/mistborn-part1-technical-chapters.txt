@@ -1,0 +1,58 @@
+00:00 Before and after contact
+00:53 What this prototype actually is
+01:46 Three kinds of evidence
+02:49 Actual modes, not implied powers
+03:47 Aim and application point
+04:46 Distance fade has a shaped edge
+05:47 Targeting and validity
+06:47 Push and Pull are signed
+07:48 Force is not an impulse
+08:48 A free-pair prediction
+09:51 Check the arithmetic before trusting a trace
+10:53 First-step forces at two tick rates
+12:00 What the live limiter means
+12:56 Inverse effective mass, in plain language
+14:00 Fuel authorizes part of a tick
+14:59 Fixed dt is part of the experiment
+15:59 Recorded flight before the floor
+17:02 Pose difference and an independent scale
+18:06 Keep the ledger honest
+19:12 The boundary we are about to cross
+20:14 Contact time is a bracket
+21:10 A report is not a cause
+22:09 The harder corner still fails
+23:20 What would falsify the contact story
+24:13 Push-off does not clear the pile
+25:05 The floor and the supported pair
+26:08 A useful floor prediction
+27:10 The block is not a bolt
+28:14 Friction can hold while force still runs
+29:20 The limiter’s supported-load trap
+30:20 A subtraction is not a contact measurement
+31:21 Lift is a threshold, not a label
+32:18 Friction is not a universal brake
+33:20 A force at the center makes no spin
+34:25 The chest impulse is a couple
+35:21 Momentum has an interval and boundary
+36:23 Energy asks a different question
+37:40 The supported energy residual stays open
+38:43 Honest scope for the final claim
+39:57 One link is not the whole story
+40:57 The recoil ledger has more than two entries
+41:59 A flare changes the request
+43:04 Reserves belong to pools
+44:04 The final part of a tick counts
+45:06 Same interval at two rates
+46:06 Exactly one tick is a separate edge case
+47:11 Hover asks for velocity control
+48:12 A local clock is not global slow motion
+49:13 Reference clocks and mass
+50:13 The biggest open risk is contact
+51:17 Then test the recoil couple
+52:17 Other risks stay prioritized, not hidden
+53:23 Preserve the evidence bundle
+54:27 Reproduce before you narrate
+55:32 Make claims with evidence labels
+56:40 Assemble the video without generative evidence
+57:50 Publication status stays honest
+58:49 Part two: controlled support tests
