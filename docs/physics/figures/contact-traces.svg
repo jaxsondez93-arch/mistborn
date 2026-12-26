@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540"><title>Launch agreement is not contact validation</title>
+<g font-family="Liberation Sans, sans-serif">
+<rect x="0" y="0" width="960" height="540" rx="16" fill="#101c2b"/>
+<text x="48" y="63" fill="#edf5f9" font-size="39" text-anchor="start" font-weight="700">Launch agreement is not contact validation</text>
+<text x="50" y="94" fill="#abc3d1" font-size="18" text-anchor="start" font-weight="400">Original airborne coin traces / two different settings, each compared at matched times</text>
+<text x="89" y="131" fill="#edf5f9" font-size="22" text-anchor="start" font-weight="700">8 m/s link limit · 1,200 N</text>
+<text x="90" y="155" fill="#abc3d1" font-size="15" text-anchor="start" font-weight="400">Coin center above floor, m</text>
+<rect x="90" y="175" width="354" height="224" rx="0" fill="#1b3042"/>
+<rect x="90" y="175" width="177.0" height="224" rx="0" fill="#184249"/>
+<line x1="90" y1="399.0" x2="444" y2="399.0" stroke="#385267" stroke-width="1" stroke-dasharray=""/>
+<text x="81" y="404.0" fill="#abc3d1" font-size="14" text-anchor="end" font-weight="400">0</text>
+<line x1="90" y1="287.0" x2="444" y2="287.0" stroke="#385267" stroke-width="1" stroke-dasharray=""/>
+<text x="81" y="292.0" fill="#abc3d1" font-size="14" text-anchor="end" font-weight="400">0.35</text>
+<line x1="90" y1="175.0" x2="444" y2="175.0" stroke="#385267" stroke-width="1" stroke-dasharray=""/>
+<text x="81" y="180.0" fill="#abc3d1" font-size="14" text-anchor="end" font-weight="400">0.7</text>
+<text x="90.0" y="422" fill="#abc3d1" font-size="15" text-anchor="middle" font-weight="400">0</text>
+<text x="267.0" y="422" fill="#abc3d1" font-size="15" text-anchor="middle" font-weight="400">50</text>
+<text x="444.0" y="422" fill="#abc3d1" font-size="15" text-anchor="end" font-weight="400">100 ms</text>
+<clipPath id="default"><rect x="90" y="175" width="354" height="224"/></clipPath><g clip-path="url(#default)">
+<polyline points="90.00,191.00 104.75,201.72 119.50,212.50 134.25,223.32 149.00,234.21 163.75,245.15 178.50,256.14 193.25,267.19 208.00,278.29 222.75,289.45 237.50,300.66 252.25,311.92 267.00,323.24 281.75,334.62 296.50,346.05 311.25,357.53 326.00,369.07 340.75,380.66 355.50,392.31 370.25,392.31 385.00,392.31 399.75,392.31 414.50,392.31 429.25,392.31 444.00,392.31 458.75,392.31 473.50,392.31" fill="none" stroke="#62e2db" stroke-width="2.8" stroke-dasharray=""/>
+<circle cx="370.25000000001177" cy="392.3058881759648" r="4.5" fill="#62e2db" stroke="#101c2b" stroke-width="1.5"/>
+<polyline points="90.00,191.00 119.50,212.55 149.00,234.32 178.50,256.30 208.00,278.51 237.50,300.93 267.00,323.57 296.50,346.43 326.00,369.50 355.50,392.80 385.00,392.80 414.50,392.80 444.00,392.80 473.50,392.80" fill="none" stroke="#ffbf73" stroke-width="2.8" stroke-dasharray="6 5"/>
+<circle cx="384.99999999998823" cy="392.7962913513184" r="4.5" fill="#ffbf73" stroke="#101c2b" stroke-width="1.5"/>
+</g>
+<text x="90" y="449" fill="#abc3d1" font-size="16" text-anchor="start" font-weight="400">dots: first Jolt floor reports</text>
+<text x="551" y="131" fill="#edf5f9" font-size="22" text-anchor="start" font-weight="700">2 m/s link limit · 800 N</text>
+<text x="552" y="155" fill="#abc3d1" font-size="15" text-anchor="start" font-weight="400">Coin center above floor, mm</text>
+<rect x="552" y="175" width="354" height="224" rx="0" fill="#1b3042"/>
+<line x1="552" y1="399.0" x2="906" y2="399.0" stroke="#385267" stroke-width="1" stroke-dasharray=""/>
+<text x="543" y="404.0" fill="#abc3d1" font-size="14" text-anchor="end" font-weight="400">0</text>
+<line x1="552" y1="287.0" x2="906" y2="287.0" stroke="#385267" stroke-width="1" stroke-dasharray=""/>
+<text x="543" y="292.0" fill="#abc3d1" font-size="14" text-anchor="end" font-weight="400">25</text>
+<line x1="552" y1="175.0" x2="906" y2="175.0" stroke="#385267" stroke-width="1" stroke-dasharray=""/>
+<text x="543" y="180.0" fill="#abc3d1" font-size="14" text-anchor="end" font-weight="400">50</text>
+<text x="552.0" y="422" fill="#abc3d1" font-size="15" text-anchor="middle" font-weight="400">200</text>
+<text x="729.0" y="422" fill="#abc3d1" font-size="15" text-anchor="middle" font-weight="400">350</text>
+<text x="906.0" y="422" fill="#abc3d1" font-size="15" text-anchor="end" font-weight="400">500 ms</text>
+<clipPath id="corner"><rect x="552" y="175" width="354" height="224"/></clipPath><g clip-path="url(#corner)">
+<line x1="552" y1="287.0" x2="906" y2="287.0" stroke="#abc3d1" stroke-width="1.5" stroke-dasharray="6 5"/>
+<polyline points="542.17,29.01 547.08,102.20 552.00,176.16 556.92,250.88 561.83,287.00 566.75,287.00 571.67,287.00 576.58,287.00 581.50,287.00 586.42,287.00 591.33,287.00 596.25,287.00 601.17,287.00 606.08,287.00 611.00,287.00 615.92,287.00 620.83,287.00 625.75,287.00 630.67,287.00 635.58,287.00 640.50,287.00 645.42,287.00 650.33,287.00 655.25,287.00 660.17,287.00 665.08,287.00 670.00,287.00 674.92,287.00 679.83,287.00 684.75,287.00 689.67,287.00 694.58,287.00 699.50,287.00 704.42,287.00 709.33,287.00 714.25,287.00 719.17,287.00 724.08,287.00 729.00,287.00 733.92,287.00 738.83,287.00 743.75,287.00 748.67,287.00 753.58,287.00 758.50,287.00 763.42,287.00 768.33,287.00 773.25,287.00 778.17,287.00 783.08,287.00 788.00,287.00 792.92,287.00 797.83,287.00 802.75,287.00 807.67,287.00 812.58,287.00 817.50,287.00 822.42,287.00 827.33,289.57 832.25,326.54 837.17,363.33 842.08,377.53 847.00,378.09 851.92,379.04 856.83,387.32 861.75,387.34 866.67,387.27 871.58,387.19 876.50,387.27 881.42,387.27 886.33,387.19 891.25,387.27 896.17,387.27 901.08,387.19 906.00,387.27" fill="none" stroke="#62e2db" stroke-width="2.8" stroke-dasharray=""/>
+<circle cx="861.75" cy="387.3394412696256" r="4.5" fill="#62e2db" stroke="#101c2b" stroke-width="1.5"/>
+<polyline points="542.17,46.56 552.00,194.47 561.83,315.00 571.67,315.00 581.50,315.00 591.33,315.00 601.17,315.00 611.00,315.00 620.83,315.00 630.67,315.00 640.50,315.00 650.33,315.00 660.17,315.00 670.00,315.00 679.83,315.00 689.67,315.00 699.50,315.00 709.33,315.00 719.17,315.00 729.00,315.00 738.83,315.00 748.67,315.00 758.50,315.00 768.33,315.00 778.17,315.00 788.00,315.00 797.83,315.00 807.67,315.00 817.50,315.00 827.33,329.47 837.17,377.70 847.00,381.36 856.83,387.96 866.67,387.28 876.50,387.10 886.33,387.28 896.17,387.27 906.00,387.10" fill="none" stroke="#ffbf73" stroke-width="2.8" stroke-dasharray="6 5"/>
+<circle cx="856.8333333333294" cy="387.95918279888" r="4.5" fill="#ffbf73" stroke="#101c2b" stroke-width="1.5"/>
+</g>
+<text x="552" y="449" fill="#abc3d1" font-size="16" text-anchor="start" font-weight="400">gray dash: 25 mm rest · dots: sampled minima</text>
+<line x1="51" y1="472" x2="81" y2="472" stroke="#ffbf73" stroke-width="2.8" stroke-dasharray="6 5"/>
+<text x="92" y="478" fill="#edf5f9" font-size="16" text-anchor="start" font-weight="400">120 Hz</text>
+<line x1="190" y1="472" x2="220" y2="472" stroke="#62e2db" stroke-width="2.8" stroke-dasharray=""/>
+<text x="231" y="478" fill="#edf5f9" font-size="16" text-anchor="start" font-weight="400">240 Hz</text>
+<text x="337" y="478" fill="#abc3d1" font-size="16" text-anchor="start" font-weight="400">Segments connect samples; they do not locate impact time.</text>
+</g></svg>

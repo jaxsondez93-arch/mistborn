@@ -1234,10 +1234,7 @@ func _apply_sandbox_drive(dt: float) -> void:
 			requested |= 1
 		if Input.get_joy_axis(_sandbox_pad, JOY_AXIS_TRIGGER_LEFT) > 0.35:
 			requested |= 2
-	var active := _sandbox_reserves.tick(dt, (requested & 1) != 0, (requested & 2) != 0,
-		_sandbox_flare, _sandbox_config)
-	_sandbox_effective_burn = active.x | (active.y << 1)
-	_sandbox_burn &= _sandbox_effective_burn if requested != 0 else 3
+	_authorize_sandbox_burn(dt, requested)
 	if not used_stamina:
 		_sandbox_vitals.recover(dt)
 	if _sandbox_drive != Vector3.ZERO:
@@ -1245,7 +1242,32 @@ func _apply_sandbox_drive(dt: float) -> void:
 	_sandbox_avatar.animate(dt, direction, grounded)
 
 
-func _sandbox_targets() -> void:
+func _authorize_sandbox_burn(dt: float, requested: int) -> void:
+	var wants_both := (requested & 3) == 3 and _sandbox_reserves.steel > 0.0 and _sandbox_reserves.iron > 0.0
+	_sandbox_targets(wants_both)
+	var push := (requested & 1) != 0 and _sandbox_target_can_act(_sandbox_push_target)
+	var pull := (requested & 2) != 0 and _sandbox_target_can_act(_sandbox_pull_target)
+	var funded := _sandbox_reserves.tick(dt, push, pull, _sandbox_flare, _sandbox_config)
+	_group_trial.sandbox_burn_fractions = funded
+	_sandbox_effective_burn = int(funded.x > 0.0) | (int(funded.y > 0.0) << 1)
+	if _sandbox_reserves.steel <= 0.0:
+		_sandbox_burn &= ~1
+	if _sandbox_reserves.iron <= 0.0:
+		_sandbox_burn &= ~2
+
+
+func _sandbox_target_can_act(index: int) -> bool:
+	if index < 0:
+		return false
+	var target: RigidBody3D = _group_trial.bodies[index]
+	var link := target.global_position + _group_trial.application_offset(index) \
+		- (player.global_position + Vector3.UP * 0.45)
+	var distance := link.length()
+	return distance > 0.001 and distance < _sandbox_config.max_range_m \
+		and _group_trial.sandbox_resistance[index] < 1.0
+
+
+func _sandbox_targets(wants_both: bool) -> void:
 	var origin := player.global_position + Vector3.UP * 0.45
 	var aim := -camera.global_basis.z
 	var points := PackedVector3Array()
@@ -1253,8 +1275,8 @@ func _sandbox_targets() -> void:
 		points.append(target.global_position)
 	_sandbox_push_target = SandboxForce.target_index(origin, aim, points, _sandbox_push_target, _sandbox_config)
 	_sandbox_pull_target = SandboxForce.target_index(origin, aim, points, _sandbox_pull_target,
-		_sandbox_config, _sandbox_push_target if _sandbox_effective_burn == 3 else -1)
-	if _sandbox_effective_burn == 3:
+		_sandbox_config, _sandbox_push_target if wants_both else -1)
+	if wants_both:
 		var low := points.duplicate()
 		var high := points.duplicate()
 		for i in points.size():
@@ -1379,7 +1401,6 @@ func _tick_group(dt: float) -> void:
 	var pulling := (_benchmark and _benchmark_pull) or _manual_input == -MOUSE_BUTTON_RIGHT
 	var opposite: RigidBody3D
 	if _open_sandbox:
-		_sandbox_targets()
 		if (_sandbox_effective_burn & 1) != 0 and _sandbox_push_target >= 0:
 			selected = _group_trial.bodies[_sandbox_push_target]
 		if (_sandbox_effective_burn & 2) != 0 and _sandbox_pull_target >= 0:

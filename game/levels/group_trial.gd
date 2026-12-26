@@ -8,6 +8,7 @@ const ModalImpact := preload("res://allomancy/modal_impact.gd")
 const SandboxForce := preload("res://allomancy/sandbox_force.gd")
 var sandbox_config: Resource
 var sandbox_flare := false
+var sandbox_burn_fractions := Vector2.ONE
 var sandbox_hover := false
 var sandbox_recoil := Vector3.ZERO
 var sandbox_links: Array[String] = []
@@ -446,6 +447,10 @@ func _apply_magnet(body: RigidBody3D, dt: float, actions: Dictionary) -> void:
 		"impulse_ns": impulse, "angular_impulse_nms": body.global_position.cross(impulse)}
 	body.apply_central_impulse(impulse)
 
+func application_offset(index: int) -> Vector3:
+	return bodies[index].global_basis.x * minf(0.01, _sizes[index].x * 0.5)
+
+
 
 ## Floor normals predict coupling for the link limiter. Only actuator impulses
 ## are committed here: Jolt owns actual contacts, friction and pose correction.
@@ -497,7 +502,7 @@ func _tick_pgs(player: RigidBody3D, floor_body: StaticBody3D, gravity_step: Vect
 		if (selected != null or opposite != null) and body != selected and body != opposite:
 			continue
 		# Use a material point, not the target centre, for the live 6-DoF link.
-		var offset := body.global_basis.x * minf(0.01, _sizes[i].x * 0.5)
+		var offset := application_offset(i)
 		var displacement := body.global_position + offset - origin
 		var raw := Push.on_player(displacement, body.mass)
 		var raw_strength := raw.length()
@@ -512,7 +517,9 @@ func _tick_pgs(player: RigidBody3D, floor_body: StaticBody3D, gravity_step: Vect
 		var terms := [RigidRows.term(0, Vector3.ZERO, direction), RigidRows.term(i + 1, offset, -direction)]
 		var force_cap := cap if sandbox_config == null else float(sandbox_config.max_force_n) \
 			* (float(sandbox_config.flare_multiplier) if sandbox_flare else 1.0)
-		var upper := minf(strength, force_cap) * Push.fade(RigidRows.velocity(free, terms), limit) * dt
+		var burn_dt := dt * (sandbox_burn_fractions.y if is_pull else sandbox_burn_fractions.x) \
+			if sandbox_config != null else dt
+		var upper := minf(strength, force_cap) * Push.fade(RigidRows.velocity(free, terms), limit) * burn_dt
 		if upper <= 0.0:
 			continue
 		links.append({"id": 2 * i + int(is_pull), "terms": terms, "lower": 0.0, "upper": upper,

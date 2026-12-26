@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 412" role="img" aria-labelledby="title desc">
+  <title id="title">A horizontal Steelpush transfers no net linear impulse but adds an angular couple</title>
+  <desc id="desc">The target is pushed to the right on the chest-height line. The player receives an equal leftward kick at its center, below that line. With rightward X and upward Y, their angular impulse is into the page.</desc>
+  <defs>
+    <marker id="cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#62e2db"/></marker>
+    <marker id="gold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ffbf73"/></marker>
+  </defs>
+  <rect width="960" height="412" rx="16" fill="#101c2b"/>
+  <g font-family="Liberation Sans, sans-serif" fill="#edf5f9">
+    <text x="44" y="50" font-weight="bold" font-size="27">Equal kicks, different lines of action</text>
+    <text x="44" y="79" fill="#a6becd" font-size="16">LIVE SANDBOX GEOMETRY  /  HORIZONTAL PUSH  /  NOT TO SCALE</text>
+    <path d="M74 264v-44m0 44h44" fill="none" stroke="#a6becd" stroke-width="2" marker-end="url(#cyan)"/>
+    <text x="95" y="286" fill="#a6becd" font-size="15">+X</text><text x="49" y="219" fill="#a6becd" font-size="15">+Y</text>
+    <circle cx="324" cy="245" r="54" fill="#243b4e" stroke="#7a9eb2" stroke-width="2"/>
+    <rect x="658" y="114" width="65" height="77" rx="8" fill="#243b4e" stroke="#7a9eb2" stroke-width="2"/>
+    <line x1="324" y1="152" x2="713" y2="152" stroke="#7a9eb2" stroke-width="2" stroke-dasharray="6 7"/>
+    <path d="M291 154h-9v91h9" fill="none" stroke="#ffbf73" stroke-width="2"/>
+    <text x="198" y="199" fill="#ffbf73" font-size="18">0.45 m</text>
+    <path d="M324 245h-164" fill="none" stroke="#ffbf73" stroke-width="4" marker-end="url(#gold)"/>
+    <path d="M713 152h158" fill="none" stroke="#62e2db" stroke-width="4" marker-end="url(#cyan)"/>
+    <circle cx="324" cy="152" r="6" fill="#ffbf73"/><circle cx="324" cy="245" r="6" fill="#ffbf73"/>
+    <circle cx="713" cy="152" r="6" fill="#62e2db"/>
+    <text x="333" y="132" font-size="17">Chest origin</text>
+    <text x="429" y="179" fill="#a6becd" font-size="16">Link direction uses this height</text>
+    <text x="753" y="134" fill="#62e2db" font-size="18">Target kick</text>
+    <text x="167" y="273" fill="#ffbf73" font-size="17">Central recoil</text>
+    <text x="324" y="319" text-anchor="middle" font-size="17">Player center</text>
+    <text x="689" y="219" text-anchor="middle" font-size="17">Target</text>
+    <rect x="40" y="348" width="880" height="40" rx="6" fill="#203547"/>
+    <text x="58" y="373" font-size="16">Linear impulse cancels.</text>
+    <circle cx="415" cy="368" r="9" fill="none" stroke="#ffbf73" stroke-width="1.6"/>
+    <path d="M411 364l8 8m0-8l-8 8" stroke="#ffbf73" stroke-width="1.6"/>
+    <text x="437" y="373" font-size="16">The angular impulse points into the page (−Z).</text>
+  </g>
+</svg>

@@ -36,6 +36,7 @@ Try `--hz=240` for a tick-rate comparison. Other setup IDs include `air`, `floor
 | [`tools/`](tools/) | Numerical checks and trace tools |
 | [`docs/assumptions.txt`](docs/assumptions.txt) | Force model, support assumptions, and known limits |
 | [`docs/test_log.txt`](docs/test_log.txt) | Recorded results, including failures and inconclusive cases |
+| [`docs/physics/`](docs/physics/README.md) | Physics guides, diagrams, short videos, and the validation checklist |
 
 The reference model and runtime test room have different scopes. Passing an isolated impulse check does not validate general contact behavior, hover recovery, or every tick rate.
 

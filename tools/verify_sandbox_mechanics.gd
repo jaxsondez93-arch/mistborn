@@ -36,12 +36,18 @@ func _initialize() -> void:
 		return
 	var reserve := Reserves.new()
 	reserve.reset(Tuning)
-	if reserve.tick(1.0, true, false, true, Tuning) != Vector2i(1, 0) \
+	if reserve.tick(1.0, true, false, true, Tuning) != Vector2(1.0, 0.0) \
 			or reserve.steel != Tuning.max_reserve - 3.0 * Tuning.burn_drain or reserve.iron != Tuning.max_reserve:
 		_fail("Independent flare reserve spend")
 		return
-	if reserve.tick(100.0, true, true, false, Tuning) != Vector2i.ZERO \
-			or not reserve.refill(Tuning) or reserve.refill(Tuning):
+	reserve.reset(Tuning)
+	reserve.steel = Tuning.burn_drain * 0.25
+	if reserve.tick(0.5, true, false, false, Tuning) != Vector2(0.5, 0.0) \
+			or reserve.steel != 0.0:
+		_fail("Partial funded burn duration")
+		return
+	if reserve.tick(0.5, true, false, false, Tuning) != Vector2.ZERO \
+			or reserve.iron != Tuning.max_reserve or not reserve.refill(Tuning) or reserve.refill(Tuning):
 		_fail("Depletion or vial cooldown")
 		return
 	reserve.tick(Tuning.vial_cooldown_s, false, false, false, Tuning)

@@ -1,0 +1,16 @@
+
+$ godot --headless --path game --script tools/verify_sandbox_depletion.gd -- --open-sandbox --hz=120
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+SANDBOX_DEPLETION {"authored_target_x_ns":0.5,"authorized_burn_s":0.00500000019868215,"case":"five_ms","hz":120,"pass":true,"phase":"world +X impulse command, before Jolt integration","reference_burn_s":0.005,"reference_impulse_ns":0.5,"request_n":100.0,"samples":[{"authored_target_x_ns":0.5,"authorized_burn_s":0.00500000019868215,"start_s":0.0,"steel_after_units":0.0,"steel_before_units":0.04}],"window_s":0.00833333333333333}
+SANDBOX_DEPLETION {"authored_target_x_ns":0.833333313465118,"authorized_burn_s":0.00833333333333333,"case":"exactly_one_tick","hz":120,"pass":true,"phase":"world +X impulse command, before Jolt integration","reference_burn_s":0.00833333333333333,"reference_impulse_ns":0.833333333333333,"request_n":100.0,"samples":[{"authored_target_x_ns":0.833333313465118,"authorized_burn_s":0.00833333333333333,"start_s":0.0,"steel_after_units":0.0,"steel_before_units":0.0666666666666667}],"window_s":0.00833333333333333}
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+
+$ godot --headless --path game --script tools/verify_sandbox_depletion.gd -- --open-sandbox --hz=240
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+SANDBOX_DEPLETION {"authored_target_x_ns":0.499999992549419,"authorized_burn_s":0.00500000001241763,"case":"five_ms","hz":240,"pass":true,"phase":"world +X impulse command, before Jolt integration","reference_burn_s":0.005,"reference_impulse_ns":0.5,"request_n":100.0,"samples":[{"authored_target_x_ns":0.416666656732559,"authorized_burn_s":0.00416666666666667,"start_s":0.0,"steel_after_units":0.00666666666666667,"steel_before_units":0.04},{"authored_target_x_ns":0.0833333358168602,"authorized_burn_s":0.000833333345750968,"start_s":0.00416666666666667,"steel_after_units":0.0,"steel_before_units":0.00666666666666667}],"window_s":0.00833333333333333}
+SANDBOX_DEPLETION {"authored_target_x_ns":0.416666656732559,"authorized_burn_s":0.00416666666666667,"case":"exactly_one_tick","hz":240,"pass":true,"phase":"world +X impulse command, before Jolt integration","reference_burn_s":0.00416666666666667,"reference_impulse_ns":0.416666666666667,"request_n":100.0,"samples":[{"authored_target_x_ns":0.416666656732559,"authorized_burn_s":0.00416666666666667,"start_s":0.0,"steel_after_units":0.0,"steel_before_units":0.0333333333333333},{"authored_target_x_ns":0.0,"authorized_burn_s":0.0,"start_s":0.00416666666666667,"steel_after_units":0.0,"steel_before_units":0.0}],"window_s":0.00833333333333333}
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
